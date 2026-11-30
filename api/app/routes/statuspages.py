@@ -686,12 +686,13 @@ async def public_status(slug: str) -> PublicPage:
     return page
 
 
-COLOURS = {"up": "#16a34a", "down": "#dc2626", "unknown": "#94a3b8"}
+# Status tones as CSS variables of the page below, so dark mode swaps them.
+COLOURS = {"up": "var(--ok)", "down": "var(--bad)", "unknown": "var(--idle)"}
 BANNER = {
-    "operational": ("#16a34a", "All systems operational"),
-    "degraded": ("#d97706", "Some systems are having problems"),
-    "outage": ("#dc2626", "Major outage"),
-    "maintenance": ("#2563eb", "Planned maintenance in progress"),
+    "operational": ("var(--ok)", "All systems operational"),
+    "degraded": ("var(--warn)", "Some systems are having problems"),
+    "outage": ("var(--bad)", "Major outage"),
+    "maintenance": ("var(--info)", "Planned maintenance in progress"),
 }
 STATE_LABEL = {
     "investigating": "Investigating",
@@ -704,19 +705,52 @@ STATE_LABEL = {
     "posted": "Update",
 }
 
+# The web app's status page (web/src/app/status/[slug]) for customers' own
+# domains, which the API serves itself: same calm look, dark mode included.
+STATUS_STYLE = """
+:root{color-scheme:light dark;--bg:#fafafa;--panel:#fff;--panel2:#f4f4f5;--line:#e4e4e7;
+--ink:#18181b;--ink2:#52525b;--ink3:#696971;--ok:#116b34;--warn:#9a4a06;--bad:#c81e1e;
+--info:#1f5bd6;--idle:#a1a1aa}
+@media (prefers-color-scheme:dark){:root{--bg:#0a0a0b;--panel:#111113;--panel2:#18181b;
+--line:#27272a;--ink:#fafafa;--ink2:#a1a1aa;--ink3:#8a8a93;--ok:#4ade80;--warn:#fbbf24;
+--bad:#f87171;--info:#60a5fa;--idle:#71717a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;
+font:15px/1.6 Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
+main{max-width:768px;margin:0 auto;padding:64px 16px 48px}
+h1{margin:0;font-size:30px;line-height:1.2;font-weight:600;letter-spacing:-.02em}
+h2{margin:32px 0 12px;font-size:16px;font-weight:600}
+.lead{margin:8px 0 0;color:var(--ink2)}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:8px;
+box-shadow:0 1px 2px rgb(0 0 0/.04)}
+.banner{display:flex;align-items:center;gap:12px;margin-top:32px;padding:16px 20px;font-weight:500}
+.dot{flex:none;width:8px;height:8px;border-radius:50%}.banner .dot{width:10px;height:10px}
+.update{margin-top:16px;padding:20px}.update .meta{margin:0;font-size:12px;font-weight:500;color:var(--ink3)}
+.update h3{margin:4px 0 0;font-size:15px;font-weight:600}.update p{margin:4px 0 0;font-size:14px;
+color:var(--ink2);white-space:pre-wrap}.update small{display:block;margin-top:8px}
+.items{margin-top:24px;overflow:hidden}.item{padding:16px}.item+.item{border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.name{display:flex;align-items:center;gap:8px;font-weight:500;min-width:0;overflow-wrap:anywhere}
+.stat{font-size:14px;color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.bars{display:flex;gap:2px;margin-top:12px;height:28px}.bars i{flex:1;border-radius:2px}
+ul{list-style:none;margin:0;padding:0}li{margin-top:8px;padding:12px 16px;font-size:14px}
+li b{font-weight:500}small{color:var(--ink3);font-size:13px}
+footer{margin-top:48px;text-align:center;font-size:12px;color:var(--ink3)}
+@media (max-width:520px){.row{flex-direction:column;align-items:flex-start;gap:4px}}
+"""
 
-def _bar(uptime: float | None) -> str:
+
+def _bar(uptime: float | None, day: str = "") -> str:
     if uptime is None:
-        colour = "#e2e8f0"
+        colour, label = "var(--panel2)", "no data"
     elif uptime >= 99.9:
-        colour = "#16a34a"
+        colour, label = "var(--ok)", f"{uptime:.2f}%"
     elif uptime >= 99:
-        colour = "#84cc16"
-    elif uptime >= 95:
-        colour = "#f59e0b"
+        colour, label = "var(--warn)", f"{uptime:.2f}%"
     else:
-        colour = "#dc2626"
-    return f'<i style="background:{colour}"></i>'
+        colour, label = "var(--bad)", f"{uptime:.2f}%"
+    title = f' title="{html.escape(day)}: {label}"' if day else ""
+    return f'<i style="background:{colour}"{title}></i>'
 
 
 @public.get("/status/{slug}", response_class=HTMLResponse, include_in_schema=False)
@@ -728,63 +762,53 @@ async def public_status_html(slug: str) -> HTMLResponse:
     colour, text = BANNER[page.status]
     rows = []
     for i in page.items:
-        bars = "".join(_bar(d.uptime) for d in i.days)
+        bars = "".join(_bar(d.uptime, str(d.date)) for d in i.days)
         stats = []
         if i.uptime_90d is not None:
-            stats.append(f"{i.uptime_90d:.2f}% uptime (90 days)")
+            stats.append(f"{i.uptime_90d:.2f}% uptime")
         if i.response_ms is not None:
             stats.append(f"{i.response_ms:.0f} ms")
+        status = i.status.title() if i.status != "unknown" else "No data"
         rows.append(
-            f'<section><div class="row"><b>{e(i.label)}</b>'
-            f'<span class="dot" style="background:{COLOURS[i.status]}"></span>'
-            f'<span class="st">{e(i.status.title() if i.status != "unknown" else "No data")}</span></div>'
-            f'<div class="bars">{bars}</div><small>{e(" · ".join(stats))}</small></section>'
+            f'<div class="item"><div class="row"><span class="name">'
+            f'<span class="dot" style="background:{COLOURS[i.status]}" title="{e(status)}"></span>'
+            f"{e(i.label)}</span>"
+            f'<span class="stat">{e(" · ".join(stats))}</span></div>'
+            f'<div class="bars" aria-label="Daily uptime, last 90 days">{bars}</div></div>'
         )
 
     def update_html(u: PublicUpdate) -> str:
         when = ""
         if u.starts_at and u.ends_at:
             when = f"<small>{u.starts_at:%d %b %H:%M} – {u.ends_at:%d %b %H:%M} UTC</small>"
-        tone = (
-            "#16a34a"
-            if u.state in CLOSED
-            else {"incident": "#dc2626", "maintenance": "#2563eb"}.get(u.kind, "#64748b")
-        )
+        kind = {"incident": "Incident", "maintenance": "Maintenance"}.get(u.kind, "Update")
         return (
-            f'<div class="card" style="border-left:4px solid {tone}"><div class="row"><b>{e(u.title)}</b>'
-            f'<span class="st">{e(STATE_LABEL.get(u.state, u.state))}</span></div>'
+            f'<section class="box update"><p class="meta">{kind} · '
+            f"{e(STATE_LABEL.get(u.state, u.state))}</p><h3>{e(u.title)}</h3>"
             + (f"<p>{e(u.body)}</p>" if u.body else "")
-            + f"{when}<br><small>Updated {u.updated_at:%d %b %Y %H:%M} UTC</small></div>"
+            + f"{when}<small>Updated {u.updated_at:%d %b %Y %H:%M} UTC</small></section>"
         )
 
     active = "".join(update_html(u) for u in page.active)
     history = "".join(update_html(u) for u in page.history)
     incidents = (
         "".join(
-            f"<li><b>{e(inc.title)}</b> <small>{inc.started_at:%d %b %Y %H:%M} UTC"
-            + (f" – {inc.resolved_at:%H:%M}" if inc.resolved_at else "")
+            f'<li class="box"><b>{e(inc.title)}</b><br><small>{inc.started_at:%d %b %Y %H:%M} UTC'
+            + (f" · resolved {inc.resolved_at:%H:%M}" if inc.resolved_at else " · ongoing")
             + "</small></li>"
             for inc in page.incidents
         )
-        or "<li><small>No incidents in the last 7 days.</small></li>"
+        or '<li class="box"><small>No incidents in the past week.</small></li>'
     )
+    description = f'<p class="lead">{e(page.description)}</p>' if page.description else ""
     body = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="60">
-<title>{e(page.title)}</title><style>
-:root{{--bg:#f8fafc;--card:#fff;--text:#0f172a;--muted:#64748b;--line:#e2e8f0}}
-@media (prefers-color-scheme:dark){{:root{{--bg:#0b1120;--card:#111827;--text:#f1f5f9;--muted:#94a3b8;--line:#1f2937}}}}
-body{{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif}}
-main{{max-width:760px;margin:0 auto;padding:32px 16px}}h1{{margin:0 0 4px;font-size:26px}}
-.banner{{margin:20px 0;padding:14px 18px;border-radius:10px;color:#fff;font-weight:600;background:{colour}}}
-section,.card{{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin-bottom:12px}}
-.row{{display:flex;align-items:center;gap:8px}}.row b{{flex:1}}.dot{{width:10px;height:10px;border-radius:50%}}
-.st{{color:var(--muted);font-size:13px}}.bars{{display:flex;gap:2px;margin:10px 0 4px;height:28px}}
-.bars i{{flex:1;border-radius:2px}}small{{color:var(--muted)}}ul{{padding-left:18px;margin:0}}
-footer{{margin-top:24px;color:var(--muted);font-size:12px;text-align:center}}</style></head>
-<body><main><h1>{e(page.title)}</h1>{f"<p>{e(page.description)}</p>" if page.description else ""}
-<div class="banner">{text}</div>{active}{"".join(rows)}
-<div class="card"><b>Recent incidents</b><ul>{incidents}</ul></div>
-{f"<h3>Past updates</h3>{history}" if history else ""}
+<title>{e(page.title)}</title><style>{STATUS_STYLE}</style></head>
+<body><main><h1>{e(page.title)}</h1>{description}
+<div class="box banner"><span class="dot" style="background:{colour}"></span>{text}</div>{active}
+<section class="box items">{"".join(rows)}</section>
+<h2>Recent incidents</h2><ul>{incidents}</ul>
+{f"<h2>Past updates</h2>{history}" if history else ""}
 <footer>Updated {page.updated_at:%d %b %Y %H:%M} UTC · Powered by Sentinel</footer></main></body></html>"""
     return HTMLResponse(body, headers={"Cache-Control": f"public, max-age={CACHE_SECONDS}"})
 

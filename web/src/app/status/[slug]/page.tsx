@@ -39,7 +39,15 @@ const WORDS: Record<string, string> = {
   down: "Major outage",
   outage: "Major outage",
   partial: "Partial outage",
+  maintenance: "Planned maintenance in progress",
 };
+
+function overallColor(status: string) {
+  if (status === "up" || status === "operational") return "bg-ok";
+  if (status === "degraded" || status === "partial") return "bg-warn";
+  if (status === "maintenance") return "bg-brand";
+  return "bg-bad";
+}
 
 function dayColor(uptime: number | null | undefined) {
   if (uptime == null) return "bg-panel-2";
@@ -58,7 +66,7 @@ export default async function StatusPage({ params }: { params: Promise<{ slug: s
       {page.description && <p className="mt-2 text-ink-2">{page.description}</p>}
       <div className="mt-8 flex items-center gap-3 rounded-lg border border-line bg-panel px-5 py-4 font-medium text-ink shadow-card">
         <span
-          className={`inline-block size-2.5 rounded-full ${overall === "up" || overall === "operational" ? "bg-ok" : overall === "degraded" || overall === "partial" ? "bg-warn" : "bg-bad"}`}
+          className={`inline-block size-2.5 rounded-full ${overallColor(overall)}`}
           aria-hidden
         />
         {WORDS[overall] ?? overall}

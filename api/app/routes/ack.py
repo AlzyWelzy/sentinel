@@ -46,13 +46,31 @@ def _incident_id(token: str) -> uuid.UUID | None:
     return parsed
 
 
+# The calm look of the web app (DESIGN.md), dark mode included: these pages
+# open from an email, often on a phone, without the app's own stylesheet.
 STYLE = (
-    "body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem;"
-    "color:#0f172a}.card{border:1px solid #e2e8f0;border-radius:12px;padding:1.5rem}"
-    "h1{font-size:1.25rem;margin:0 0 .5rem}p{color:#475569}"
-    "button{background:#0f172a;color:#fff;border:0;border-radius:8px;padding:.6rem 1.2rem;"
-    "font-size:1rem;cursor:pointer}form{display:inline-block;margin:0 .5rem .5rem 0}"
-    "button.light{background:#fff;color:#0f172a;border:1px solid #cbd5e1}"
+    ":root{color-scheme:light dark;--bg:#fafafa;--panel:#fff;--line:#e4e4e7;--ink:#18181b;"
+    "--ink2:#52525b;--ink3:#696971;--btn:#18181b;--btn-ink:#fafafa;--ok:#116b34}"
+    "@media (prefers-color-scheme:dark){:root{--bg:#0a0a0b;--panel:#111113;--line:#27272a;"
+    "--ink:#fafafa;--ink2:#a1a1aa;--ink3:#8a8a93;--btn:#fafafa;--btn-ink:#09090b;--ok:#4ade80}}"
+    "*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);"
+    "font:15px/1.6 Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;"
+    "-webkit-font-smoothing:antialiased}main{max-width:30rem;margin:0 auto;padding:12vh 16px 48px}"
+    ".brand{display:flex;align-items:center;gap:8px;margin:0 0 16px 4px;font-weight:600;"
+    "letter-spacing:-.01em}.brand img{width:22px;height:22px}"
+    ".card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:28px}"
+    "h1{margin:0;font-size:20px;line-height:1.35;font-weight:600;letter-spacing:-.01em;"
+    "overflow-wrap:anywhere}p{margin:8px 0 0;color:var(--ink2)}"
+    ".done{display:inline-flex;align-items:center;gap:6px;margin-bottom:14px;font-size:13px;"
+    "font-weight:500;color:var(--ok)}.done:before{content:'';width:6px;height:6px;"
+    "border-radius:50%;background:currentColor}"
+    ".actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}form{margin:0}"
+    "button{font:inherit;font-size:14px;font-weight:500;height:36px;padding:0 14px;"
+    "border-radius:6px;border:1px solid var(--btn);background:var(--btn);color:var(--btn-ink);"
+    "cursor:pointer}button:active{transform:scale(.98)}"
+    "button.light{background:var(--panel);color:var(--ink);border-color:var(--line)}"
+    "button.light:hover{background:var(--bg)}"
+    "footer{margin:16px 4px 0;font-size:12px;color:var(--ink3)}"
 )
 ACTOR = "alert email link"
 # Snooze choices on the page: path value → (minutes, label).
@@ -74,7 +92,14 @@ def _buttons(acknowledged: bool) -> str:
             f'<form method="post" action="?snooze={key}">'
             f'<button class="light" type="submit">Snooze {label}</button></form>'
         )
-    return out
+    return f'<div class="actions">{out}</div>'
+
+
+def _logo() -> str:
+    if not settings.PUBLIC_APP_URL:
+        return ""
+    src = html.escape(f"{settings.PUBLIC_APP_URL.rstrip('/')}/icons/icon-192.png", quote=True)
+    return f'<img src="{src}" alt="">'
 
 
 def _page(title: str, body: str, status_code: int = 200) -> HTMLResponse:
@@ -87,8 +112,11 @@ def _page(title: str, body: str, status_code: int = 200) -> HTMLResponse:
         },
         content=f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{html.escape(title)}</title><style>{STYLE}</style>
-</head><body><div class="card">{body}</div></body></html>""",
+<meta name="robots" content="noindex"><title>{html.escape(title)} · Sentinel</title>
+<style>{STYLE}</style></head><body><main>
+<div class="brand">{_logo()}Sentinel</div><div class="card">{body}</div>
+<footer>From a Sentinel alert email. Open the dashboard to see the whole incident.</footer>
+</main></body></html>""",
     )
 
 
@@ -172,7 +200,8 @@ async def acknowledge(
         )
         return _page(
             "Snoozed",
-            f"<h1>{summary}</h1><p>Snoozed {label}: no escalations or reminders until "
+            f'<span class="done">Snoozed</span><h1>{summary}</h1><p>Snoozed {label}: '
+            "no escalations or reminders until "
             f"{incident.snoozed_until:%Y-%m-%d %H:%M} UTC, or until it resolves.</p>",
         )
     if incident.acknowledged_at is None:
@@ -199,5 +228,6 @@ async def acknowledge(
         )
     return _page(
         "Acknowledged",
-        f"<h1>{summary}</h1><p>Acknowledged. No further escalation will be sent.</p>",
+        f'<span class="done">Acknowledged</span><h1>{summary}</h1>'
+        "<p>No further escalation will be sent.</p>",
     )

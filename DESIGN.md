@@ -42,6 +42,20 @@ The primary button is solid ink (`bg-ink text-bg`), which inverts in dark mode. 
 - `Card`, `PageHeader`, `Stat`, `Table`, `Notice`, `Empty`, `ErrorState`: plain containers with no ornament.
 - `Logo`: a pulse line in an ink rounded square. The PWA icons in `web/public/icons` match it.
 
+## Email and pages outside the app
+
+Emails and the few pages the API serves itself follow the same system.
+- **Layouts:** emails share one layout, built in two places that must stay in step.
+  - `alerter/emailhtml.go` builds alerts (including grouped "not reporting"), contact verification codes and tests.
+  - `api/app/services/email_layout.py` builds account emails, the digest and the monthly report.
+- **Look:** the logo and "Sentinel" sit above one bordered white card on `#fafafa`.
+  - Status is a soft-tinted label with a dot.
+  - A primary button is ink; a secondary button has a border.
+  - Small muted footer text says why the email was sent.
+- **Markup:** tables and inline styles so Gmail, Outlook and Apple Mail agree. A `<style>` block adds dark mode and phone padding where the client supports it. Everything still reads without it.
+- **Escaping:** text from customers' servers is escaped everywhere: `html/template` in Go, the helpers in Python.
+- **Pages:** the acknowledge and snooze pages from alert links (`api/app/routes/ack.py`) and status pages on customers' own domains (`public_status_html` in `api/app/routes/statuspages.py`) use the same tokens, with dark mode.
+
 ## Motion
 
 Quiet and quick: `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)`, 150 to 220ms.

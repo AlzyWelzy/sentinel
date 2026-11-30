@@ -15,6 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Check, Host, Incident
+from app.services import email_layout as layout
 from app.services.metrics import MetricsUnavailable, query_instant
 
 PUSH_SECONDS = 30
@@ -270,63 +271,78 @@ def render_text(summary: Summary, account: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _day(d: datetime) -> str:
+    return f"{d.day} {d:%b %Y}"
+
+
 def render_html(summary: Summary, account: str, dashboard_url: str) -> str:
     e = html.escape
 
     def pct(v: float | None) -> str:
         return "—" if v is None else f"{v:.2f}%"
 
-    def colour(v: float | None) -> str:
+    def uptime(v: float | None) -> str:
         if v is None:
-            return "#64748b"
-        return "#16a34a" if v >= 99.9 else "#d97706" if v >= 99 else "#dc2626"
+            return "—"
+        tone: layout.Tone = "ok" if v >= 99.9 else "warn" if v >= 99 else "bad"
+        return layout.toned(pct(v), tone)
 
-    host_rows = "".join(
-        f'<tr><td style="padding:6px 8px">{e(h.hostname)}</td>'
-        f'<td style="padding:6px 8px;color:{colour(h.availability)};font-weight:600">{pct(h.availability)}</td>'
-        f'<td style="padding:6px 8px">{h.incidents}</td>'
-        f'<td style="padding:6px 8px">{"—" if h.cpu_avg is None else f"{h.cpu_avg:.0f}%"}</td>'
-        f'<td style="padding:6px 8px">{"—" if h.disk_full_in_days is None else f"{h.disk_full_in_days:.0f} days"}</td></tr>'
-        for h in summary.hosts
+    body = layout.heading(f"Monitoring report for {summary.start:%B %Y}") + layout.para(
+        f"{account} · {_day(summary.start)} – {_day(summary.end)}", top=8, muted=True
     )
-    check_rows = "".join(
-        f'<tr><td style="padding:6px 8px">{e(c.name)}</td>'
-        f'<td style="padding:6px 8px;color:{colour(c.uptime)};font-weight:600">{pct(c.uptime)}</td>'
-        f'<td style="padding:6px 8px">{"—" if c.avg_latency_ms is None else f"{c.avg_latency_ms:.0f} ms"}</td>'
-        f'<td style="padding:6px 8px">{c.incidents}</td></tr>'
-        for c in summary.checks
+    body += layout.stats(
+        [
+            ("Availability", pct(summary.availability)),
+            ("Incidents", str(summary.incidents_total)),
+            ("To acknowledge", human_duration(summary.mtta_seconds)),
+            ("To resolve", human_duration(summary.mttr_seconds)),
+        ]
     )
-    th = 'style="text-align:left;padding:6px 8px;color:#64748b;font-weight:600;border-bottom:1px solid #e2e8f0"'
-    checks_table = (
-        f'<h2 style="font-size:16px;margin:24px 0 8px">Checks</h2><table width="100%" cellspacing="0" style="font-size:14px">'
-        f"<tr><th {th}>Check</th><th {th}>Uptime</th><th {th}>Response</th><th {th}>Incidents</th></tr>{check_rows}</table>"
-        if summary.checks
-        else ""
+    if summary.hosts:
+        body += layout.section(
+            "Servers",
+            layout.table(
+                ["Server", "Available", "Incidents", "CPU avg", "Disk full in"],
+                [
+                    [
+                        e(h.hostname),
+                        uptime(h.availability),
+                        str(h.incidents),
+                        "—" if h.cpu_avg is None else f"{h.cpu_avg:.0f}%",
+                        "—" if h.disk_full_in_days is None else f"{h.disk_full_in_days:.0f} days",
+                    ]
+                    for h in summary.hosts
+                ],
+            ),
+        )
+    if summary.checks:
+        body += layout.section(
+            "Uptime checks",
+            layout.table(
+                ["Check", "Uptime", "Response", "Incidents"],
+                [
+                    [
+                        e(c.name),
+                        uptime(c.uptime),
+                        "—" if c.avg_latency_ms is None else f"{c.avg_latency_ms:.0f} ms",
+                        str(c.incidents),
+                    ]
+                    for c in summary.checks
+                ],
+            ),
+        )
+    if dashboard_url:
+        body += layout.buttons(("Open the dashboard", dashboard_url))
+    return layout.page(
+        title=f"Monitoring report for {summary.start:%B %Y}",
+        preheader=(
+            f"{pct(summary.availability)} available, "
+            f"{summary.incidents_total} incident(s) in {summary.start:%B}"
+        ),
+        kicker="Monthly report",
+        body_html=body,
+        footer_html=(
+            "You get this report because monitoring is set up for your organisation. "
+            "Turn it off under " + layout.footer_link("Reports", "/reports") + "."
+        ),
     )
-    tiles = [
-        ("Availability", pct(summary.availability)),
-        ("Incidents", str(summary.incidents_total)),
-        ("Time to acknowledge", human_duration(summary.mtta_seconds)),
-        ("Time to resolve", human_duration(summary.mttr_seconds)),
-    ]
-    tile_html = "".join(
-        f'<td style="padding:12px;border:1px solid #e2e8f0;border-radius:8px;width:25%">'
-        f'<div style="font-size:12px;color:#64748b">{label}</div><div style="font-size:20px;font-weight:700">{value}</div></td>'
-        for label, value in tiles
-    )
-    link = (
-        f'<p style="margin-top:24px"><a href="{e(dashboard_url)}" style="background:#0f172a;color:#fff;padding:10px 18px;'
-        f'border-radius:8px;text-decoration:none;font-weight:600">Open the dashboard</a></p>'
-        if dashboard_url
-        else ""
-    )
-    return f"""<!doctype html><html><body style="margin:0;padding:24px;background:#f1f5f9;font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a">
-<div style="max-width:640px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:24px">
-<h1 style="margin:0;font-size:22px">Monthly monitoring report</h1>
-<p style="margin:4px 0 20px;color:#64748b">{e(account)} · {summary.start:%d %b %Y} – {summary.end:%d %b %Y}</p>
-<table width="100%" cellspacing="6"><tr>{tile_html}</tr></table>
-<h2 style="font-size:16px;margin:24px 0 8px">Servers</h2>
-<table width="100%" cellspacing="0" style="font-size:14px"><tr><th {th}>Server</th><th {th}>Available</th><th {th}>Incidents</th><th {th}>CPU avg</th><th {th}>Disk full in</th></tr>{host_rows}</table>
-{checks_table}{link}
-<p style="margin-top:24px;font-size:12px;color:#94a3b8">You get this report because monitoring is set up for your account. Turn it off under Monitoring → Servers → Reports.</p>
-</div></body></html>"""

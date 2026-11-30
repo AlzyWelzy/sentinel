@@ -167,7 +167,13 @@ func mergeHostDown(a, b message) message {
 	}
 	ev["summary"], ev["condition"], ev["hosts"] = summary, condition, all
 	ev["hostname"], ev["detail"] = strings.Join(all, ", "), strings.Join(all, "\n")
+	// Each server has its own incident: the email links to the list of them.
 	ev["incident_id"], ev["url"] = "", ""
+	if u, _ := a.Event["url"].(string); u != "" {
+		if i := strings.LastIndex(u, "/incidents/"); i >= 0 {
+			ev["url"] = u[:i] + "/incidents"
+		}
+	}
 	text := fmt.Sprintf("%s: %s\n\n%s\n\nServers:\n- %s\n\nTime: %s\n",
 		state, summary, condition, strings.Join(all, "\n- "), time.Now().UTC().Format(time.RFC1123))
 	return message{Subject: "[Sentinel] " + state + ": " + summary, Text: text, Event: ev}

@@ -5,7 +5,6 @@ alerter sends them through the same SMTP sender and retries as alerts. The
 API never talks to a mail server itself.
 """
 
-import html
 import json
 from urllib.parse import quote
 
@@ -13,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.services import email_layout as layout
 
 PRODUCT = "Sentinel"
 
@@ -27,34 +27,19 @@ def render(heading: str, paragraphs: list[str], button: tuple[str, str] | None) 
     if button:
         lines += ["", f"{button[0]}: {button[1]}"]
     lines += ["", f"— {PRODUCT}"]
-    body = "".join(
-        '<p style="margin:0 0 14px;color:#374151;font-size:15px;line-height:1.55">'
-        f"{html.escape(p)}</p>"
-        for p in paragraphs
+    body = layout.heading(heading) + "".join(
+        layout.para(p, top=16 if i else 12) for i, p in enumerate(paragraphs)
     )
-    cta = ""
     if button:
-        cta = (
-            f'<p style="margin:22px 0"><a href="{html.escape(button[1], quote=True)}" '
-            'style="background:#4f46e5;color:#ffffff;text-decoration:none;padding:11px 20px;'
-            f'border-radius:8px;font-weight:600;font-size:15px;display:inline-block">'
-            f"{html.escape(button[0])}</a></p>"
-            '<p style="margin:0 0 14px;color:#6b7280;font-size:13px;line-height:1.5">'
-            "If the button doesn't work, paste this into your browser:<br>"
-            f'<span style="word-break:break-all">{html.escape(button[1])}</span></p>'
-        )
-    page = (
-        '<!doctype html><html><body style="margin:0;background:#f4f5f7;padding:28px 12px;'
-        'font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">'
-        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0">'
-        '<tr><td align="center">'
-        '<table role="presentation" width="100%" style="max-width:520px;background:#ffffff;'
-        'border-radius:12px;padding:28px" cellspacing="0" cellpadding="0"><tr><td>'
-        '<div style="font-weight:700;font-size:16px;color:#4f46e5;margin-bottom:18px">'
-        f"{PRODUCT}</div>"
-        f'<h1 style="margin:0 0 16px;font-size:20px;color:#111827">{html.escape(heading)}</h1>'
-        f"{body}{cta}"
-        "</td></tr></table></td></tr></table></body></html>"
+        body += layout.buttons(button) + layout.link_fallback(button[1])
+    page = layout.page(
+        title=heading,
+        preheader=next((p for p in paragraphs if not p.startswith("Hi")), heading),
+        body_html=body,
+        footer_html=(
+            f"Sent by {PRODUCT} about your account. "
+            "You get these emails because this address was used to sign up or was invited."
+        ),
     )
     return "\n".join(lines), page
 

@@ -65,7 +65,7 @@ func TestRenderHTML(t *testing.T) {
 	if strings.Contains(h, "<script>x") || !strings.Contains(h, "&lt;script&gt;") {
 		t.Fatal("summary not escaped")
 	}
-	if !strings.Contains(h, "https://api/ack/tok") || !strings.Contains(h, "#d97706") {
+	if !strings.Contains(h, "https://api/ack/tok") || !strings.Contains(h, "#9a4a06") {
 		t.Fatal("missing ack link or warning colour")
 	}
 	if renderHTML(message{Text: "code 123"}) != "" {

@@ -69,3 +69,52 @@ func TestLocalTimeNamesOffsetOnlyZones(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestGroupedEmailListsEachServer(t *testing.T) {
+	a := hostDownItem("1", "a", "email", "alert_firing", "web1").Payload
+	a.Event["url"] = "https://app/incidents/abc"
+	m := roundTrip(t, mergeHostDown(a, hostDownItem("2", "a", "email", "alert_firing", "<b>web2</b>").Payload))
+	h := renderHTML(m)
+	if strings.Count(h, `class="d-bad"`) < 2 || !strings.Contains(h, "&lt;b&gt;web2&lt;/b&gt;") {
+		t.Fatal("servers not listed one per row, or not escaped")
+	}
+	if strings.Contains(h, "Server or check") || strings.Contains(h, ">Details<") {
+		t.Fatal("the host list is shown twice")
+	}
+	if !strings.Contains(h, `href="https://app/incidents"`) || !strings.Contains(h, "View incidents") {
+		t.Fatal("grouped email should link to the incident list")
+	}
+}
+
+func TestVerificationEmailShowsTheCode(t *testing.T) {
+	h := renderHTML(message{Subject: "[Sentinel] Your verification code", Text: "Your code is {{code}}.", Code: "042917",
+		Event: map[string]any{"type": "verification", "channel_id": "c"}})
+	if !strings.Contains(h, ">042917</div>") || !strings.Contains(h, "expires in 30 minutes") {
+		t.Fatal("code missing")
+	}
+	if renderHTML(message{Event: map[string]any{"type": "verification"}}) != "" {
+		t.Fatal("a verification email without its code must stay plain")
+	}
+}
+
+func TestTestEmailKeepsItsParagraphs(t *testing.T) {
+	h := renderHTML(message{Subject: "[Sentinel] TEST: Disk <full>", Text: "This is a test of “Disk”.\n\nNothing is wrong.",
+		Event: map[string]any{"type": "test", "rule_id": "r"}})
+	for _, want := range []string{"<title>TEST: Disk &lt;full&gt;</title>", ">Nothing is wrong.</p>", "This is a test of “Disk”."} {
+		if !strings.Contains(h, want) {
+			t.Fatalf("missing %q", want)
+		}
+	}
+}
+
+func TestEmailsShareOneLayout(t *testing.T) {
+	for _, h := range []string{
+		renderHTML(message{Event: map[string]any{"type": "alert_firing", "summary": "x"}}),
+		renderHTML(message{Code: "1", Event: map[string]any{"type": "verification"}}),
+		renderHTML(message{Text: "t", Event: map[string]any{"type": "test"}}),
+	} {
+		if !strings.Contains(h, "prefers-color-scheme:dark") || !strings.Contains(h, `class="card"`) || strings.Contains(h, "#7c3aed") {
+			t.Fatal("not on the shared calm layout")
+		}
+	}
+}

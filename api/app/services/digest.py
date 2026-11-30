@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Host, Incident, OutboundMessage
+from app.services import email_layout as layout
 from app.services import heartbeats, insights
 from app.services.reports import human_duration
 
@@ -142,64 +143,96 @@ def render_text(d: Digest, account: str) -> str:
 
 def render_html(d: Digest, account: str, dashboard_url: str) -> str:
     e = html.escape
-    tiles = [
-        ("Opened", f"{d.opened}"),
-        ("Critical", f"{d.critical}"),
-        ("To acknowledge", human_duration(d.mtta_seconds)),
-        ("To resolve", human_duration(d.mttr_seconds)),
-    ]
-    tile_html = "".join(
-        f'<td style="padding:12px;border:1px solid #e2e8f0;border-radius:8px;width:25%">'
-        f'<div style="font-size:12px;color:#64748b">{label}</div>'
-        f'<div style="font-size:20px;font-weight:700">{value}</div></td>'
-        for label, value in tiles
+    period = _period_name(d)
+    if d.open_count:
+        status = layout.badge(f"{d.open_count} open", "bad")
+    elif d.silent:
+        status = layout.badge(f"{len(d.silent)} not reporting", "warn")
+    else:
+        status = layout.badge("All clear", "ok")
+    servers = f"{d.servers} server" + ("" if d.servers == 1 else "s")
+    body = layout.heading(f"Your monitoring {period}", status) + layout.para(
+        f"{account} · {servers} · {d.start:%d %b %H:%M} – {d.end:%d %b %H:%M} UTC",
+        top=8,
+        muted=True,
     )
-
-    def section(title: str, items: list[str], colour: str = "#0f172a") -> str:
-        if not items:
-            return ""
-        li = "".join(f'<li style="margin:4px 0;color:{colour}">{item}</li>' for item in items)
-        return f'<h2 style="font-size:15px;margin:20px 0 6px">{title}</h2><ul style="margin:0;padding-left:18px;font-size:14px">{li}</ul>'
-
-    open_items = [e(s) for s in d.open_now] + (
-        [f"…and {d.open_count - len(d.open_now)} more"] if d.open_count > len(d.open_now) else []
+    body += layout.stats(
+        [
+            ("Opened", f"{d.opened}"),
+            ("Critical", f"{d.critical}"),
+            ("To acknowledge", human_duration(d.mtta_seconds)),
+            ("To resolve", human_duration(d.mttr_seconds)),
+        ]
     )
-    noisy = [
-        f"{e(n)}: {c}" + (f' <span style="color:#64748b">— {e(a)}</span>' if a else "")
-        for n, c, a in d.noisy
-    ]
-    slo_colour = {
-        "healthy": "#16a34a",
-        "at_risk": "#d97706",
-        "breached": "#dc2626",
-        "unknown": "#64748b",
-    }
-    slos = [
-        f'<span style="color:{slo_colour.get(st, "#64748b")};font-weight:600">{e(st.replace("_", " "))}</span> '
-        f"{e(n)}: {a if a is not None else '—'}% of {t}%"
-        for n, a, t, st in d.slos
-    ]
-    warn = (
-        f'<p style="margin-top:16px;padding:10px 12px;background:#fef2f2;border-radius:8px;color:#991b1b;font-size:14px">'
-        f"{d.failed_deliveries} alert(s) couldn't be delivered in this period. Check your alert contacts.</p>"
-        if d.failed_deliveries
-        else ""
+    if d.failed_deliveries:
+        body += layout.notice(
+            f"{d.failed_deliveries} alert(s) couldn't be delivered in this period. "
+            "Check your alert contacts.",
+            "bad",
+        )
+    if d.open_now:
+        rows = [layout.dot("bad") + e(s) for s in d.open_now]
+        if d.open_count > len(d.open_now):
+            rows.append(
+                f'<span class="ink3" style="color:{layout.INK3};">…and {d.open_count - len(d.open_now)} more</span>'
+            )
+        body += layout.section(f"Open now ({d.open_count})", layout.items(rows))
+    if d.silent:
+        rows = [layout.dot("bad") + e(h) for h in d.silent[:15]]
+        if len(d.silent) > 15:
+            rows.append(
+                f'<span class="ink3" style="color:{layout.INK3};">…and {len(d.silent) - 15} more</span>'
+            )
+        body += layout.section("Not reporting", layout.items(rows))
+    if d.noisy:
+        body += layout.section(
+            "Noisiest rules",
+            layout.items(
+                [
+                    f'{e(n)} <span class="ink3" style="color:{layout.INK3};">· {c} incident{"" if c == 1 else "s"}</span>'
+                    + (
+                        f'<br><span class="ink2" style="font-size:13px;color:{layout.INK2};">{e(a)}</span>'
+                        if a
+                        else ""
+                    )
+                    for n, c, a in d.noisy
+                ]
+            ),
+        )
+    if d.slos:
+        slo_tone: dict[str, layout.Tone] = {
+            "healthy": "ok",
+            "at_risk": "warn",
+            "breached": "bad",
+        }
+        body += layout.section(
+            "SLOs",
+            layout.table(
+                ["SLO", "Availability", "Target", "Status"],
+                [
+                    [
+                        e(n),
+                        "—" if a is None else f"{a}%",
+                        f"{t}%",
+                        layout.toned(st.replace("_", " ").capitalize(), slo_tone.get(st, "idle")),
+                    ]
+                    for n, a, t, st in d.slos
+                ],
+            ),
+        )
+    if dashboard_url:
+        body += layout.buttons(("Open the dashboard", dashboard_url))
+    return layout.page(
+        title=f"Your monitoring {period}",
+        preheader=(
+            f"{d.opened} incident(s) opened, {d.open_count} open now"
+            + (f", {len(d.silent)} not reporting" if d.silent else "")
+        ),
+        kicker="Daily digest" if period == "day" else "Weekly digest",
+        body_html=body,
+        footer_html=(
+            "Change how often this arrives, or turn it off, under "
+            + layout.footer_link("Reports", "/reports")
+            + "."
+        ),
     )
-    link = (
-        f'<p style="margin-top:24px"><a href="{e(dashboard_url)}" style="background:#0f172a;color:#fff;'
-        f'padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600">Open the dashboard</a></p>'
-        if dashboard_url
-        else ""
-    )
-    return f"""<!doctype html><html><body style="margin:0;padding:24px;background:#f1f5f9;font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a">
-<div style="max-width:640px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:24px">
-<h1 style="margin:0;font-size:22px">Your monitoring {_period_name(d)}</h1>
-<p style="margin:4px 0 20px;color:#64748b">{e(account)} · {d.servers} server(s) · {d.start:%d %b %H:%M} – {d.end:%d %b %H:%M} UTC</p>
-<table width="100%" cellspacing="6"><tr>{tile_html}</tr></table>
-{section(f"Open now ({d.open_count})", open_items)}
-{section("Not reporting", [e(h) for h in d.silent[:15]], "#dc2626")}
-{section("Noisiest rules", noisy)}
-{section("SLOs", slos)}
-{warn}{link}
-<p style="margin-top:24px;font-size:12px;color:#94a3b8">Change how often this arrives, or turn it off, under Monitoring → Servers → Reports.</p>
-</div></body></html>"""
