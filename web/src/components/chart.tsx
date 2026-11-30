@@ -8,17 +8,17 @@ import { bytes } from "@/lib/format";
 
 export type SeriesIn = { labels: Record<string, string>; points: [number, number][] };
 
-// Cable colours: distinct from each other and from the severity ramp, and
-// readable on both the light and the charcoal panel.
+// Series colours: distinct from each other and from the status colours, and
+// readable on both white and near-black.
 const COLORS = [
-  "#3b7dd8",
-  "#c46a2b",
-  "#2a9d8f",
-  "#9b5cc0",
-  "#7d9a2f",
-  "#cf4f7f",
-  "#7a8590",
-  "#c9a227",
+  "#3b82f6",
+  "#8b5cf6",
+  "#14b8a6",
+  "#f59e0b",
+  "#ec4899",
+  "#64748b",
+  "#84cc16",
+  "#06b6d4",
 ];
 
 function seriesName(labels: Record<string, string>, fallback: string): string {
@@ -76,8 +76,8 @@ export function TimeChart({
     const el = ref.current;
     if (!el) return;
     const dark = document.documentElement.classList.contains("dark");
-    const grid = dark ? "#1a1e2c" : "#ececf3";
-    const axis = dark ? "#6a7089" : "#8a8ea3";
+    const grid = dark ? "#1f1f23" : "#f0f0f2";
+    const axis = dark ? "#71717a" : "#a1a1aa";
     const opts: Options = {
       width: el.clientWidth,
       height,

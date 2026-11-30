@@ -111,7 +111,7 @@ export default function WelcomePage() {
             </div>
           ) : (
             <div className="space-y-3">
-              <div className="inline-flex rounded-[10px] border border-line bg-panel-2/70 p-0.5 shadow-[inset_0_1px_2px_rgb(0_0_0/0.05)]">
+              <div className="inline-flex rounded-lg border border-line bg-panel-2/70 p-0.5">
                 {PLATFORMS.map((p) => (
                   <button
                     key={p}

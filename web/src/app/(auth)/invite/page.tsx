@@ -65,13 +65,13 @@ function Invite() {
         <div className="space-y-2">
           <Link
             href={`/login?next=${encodeURIComponent(here)}`}
-            className="flex h-9 items-center justify-center rounded-[3px] plate tracking-[0.07em]"
+            className="flex h-9 items-center justify-center rounded-md bg-ink text-sm font-medium text-bg hover:opacity-90"
           >
             Sign in to accept
           </Link>
           <Link
             href="/signup"
-            className="flex h-9 items-center justify-center rounded-[10px] border border-line bg-panel text-sm font-medium shadow-card"
+            className="flex h-9 items-center justify-center rounded-md border border-line bg-panel text-sm font-medium shadow-card hover:bg-panel-2"
           >
             Create an account with {inv.email}
           </Link>

@@ -4,9 +4,9 @@ import Link from "next/link";
 
 import { SeverityBadge, StatusBadge, STATUS_LABEL, STATUS_TONE } from "@/components/status";
 import {
-  Breaker,
   Card,
   cx,
+  Dot,
   Empty,
   ErrorState,
   LinkButton,
@@ -22,14 +22,7 @@ import { useIncidents, useOverview } from "@/lib/queries";
 import { orgName, useMe } from "@/lib/session";
 
 const ORDER = ["critical", "down", "warning", "up", "maintenance", "paused"] as const;
-const PANEL_MAX = 40;
-
-function breakerState(status: string): "on" | "tripped" | "off" | "warn" {
-  if (status === "critical" || status === "down") return "tripped";
-  if (status === "warning") return "warn";
-  if (status === "paused" || status === "maintenance" || status === "unknown") return "off";
-  return "on";
-}
+const LIST_MAX = 40;
 
 type Row = {
   online: boolean;
@@ -39,7 +32,7 @@ type Row = {
   disk?: number | null;
 };
 
-/** The directory card's typed line when no incident names the problem. */
+/** The line under a server when no incident names the problem. */
 function fallbackReason(s: Row): string {
   if (!s.online)
     return s.last_seen ? `No data since ${ago(s.last_seen)}` : "Waiting for first data";
@@ -89,14 +82,10 @@ export default function OverviewPage() {
   const live = servers.filter((s) => s.online);
   const counts = o.counts as Record<string, number>;
   const open = incidents.data ?? [];
-  // Circuit numbers follow the fleet's own order so a server keeps its number;
-  // the panel then lists tripped circuits first.
-  const numbered = [...servers]
+  // Alphabetical, then the ones that need attention first.
+  const list = [...servers]
     .sort((a, b) => a.hostname.localeCompare(b.hostname))
-    .map((s, i) => ({ s, n: i + 1 }));
-  const panel = numbered.sort(
-    (a, b) => ORDER.indexOf(a.s.status as never) - ORDER.indexOf(b.s.status as never),
-  );
+    .sort((a, b) => ORDER.indexOf(a.status as never) - ORDER.indexOf(b.status as never));
   const reasons = new Map<string, string>();
   for (const i of open) if (!reasons.has(i.hostname)) reasons.set(i.hostname, i.summary);
 
@@ -148,7 +137,7 @@ export default function OverviewPage() {
           className="lg:col-span-2"
           pad={false}
           actions={
-            <Link href="/incidents" className="text-sm text-brand">
+            <Link href="/incidents" className="text-sm text-brand hover:underline">
               All incidents
             </Link>
           }
@@ -188,7 +177,7 @@ export default function OverviewPage() {
       </div>
 
       <Card
-        title={`Panel · ${servers.length} ${servers.length === 1 ? "circuit" : "circuits"}`}
+        title={`Servers · ${servers.length}`}
         className="mt-6"
         pad={false}
         actions={
@@ -197,22 +186,16 @@ export default function OverviewPage() {
           </Link>
         }
       >
-        <ol className="grid md:grid-cols-2">
-          {panel.slice(0, PANEL_MAX).map(({ s, n }) => {
-            const state = breakerState(s.status);
+        <ul className="grid md:grid-cols-2">
+          {list.slice(0, LIST_MAX).map((s) => {
+            const tone = STATUS_TONE[s.status] ?? "idle";
             const reason = reasons.get(s.hostname) ?? fallbackReason(s);
             return (
               <li
                 key={s.id}
-                className={cx(
-                  "flex min-w-0 items-center gap-3 border-b border-line px-4 py-2.5 md:odd:border-r",
-                  state === "tripped" && "bg-bad/[0.07]",
-                )}
+                className="flex min-w-0 items-center gap-3 border-b border-line px-4 py-3 md:odd:border-r"
               >
-                <span className="w-7 shrink-0 text-right font-mono text-xs text-ink-3 tabular">
-                  {String(n).padStart(2, "0")}
-                </span>
-                <Breaker state={state} />
+                <Dot tone={tone} />
                 <div className="min-w-0 flex-1">
                   <Link
                     href={s.kind === "network" ? `/network/${s.id}` : `/servers/${s.id}`}
@@ -223,12 +206,8 @@ export default function OverviewPage() {
                   </Link>
                   <p
                     className={cx(
-                      "truncate font-mono text-xs",
-                      state === "tripped"
-                        ? "text-bad"
-                        : state === "warn"
-                          ? "text-warn"
-                          : "text-ink-3",
+                      "truncate text-xs",
+                      tone === "bad" ? "text-bad" : tone === "warn" ? "text-warn" : "text-ink-3",
                     )}
                     title={reason}
                   >
@@ -239,12 +218,12 @@ export default function OverviewPage() {
               </li>
             );
           })}
-        </ol>
-        {panel.length > PANEL_MAX && (
+        </ul>
+        {list.length > LIST_MAX && (
           <p className="px-4 py-3 text-sm text-ink-2">
-            Showing the {PANEL_MAX} that need you most.{" "}
+            Showing the {LIST_MAX} that need you most.{" "}
             <Link href="/servers" className="text-brand hover:underline">
-              See all {panel.length}
+              See all {list.length}
             </Link>
           </p>
         )}

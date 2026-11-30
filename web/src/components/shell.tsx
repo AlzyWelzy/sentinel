@@ -66,18 +66,13 @@ function NavLink({ href, label, icon, onClick }: Item & { onClick?: () => void }
       onClick={onClick}
       aria-current={exact ? "page" : undefined}
       className={cx(
-        "group relative flex items-center gap-2.5 rounded-[2px] px-2.5 py-[7px] text-[14px] transition-colors duration-100",
-        exact
-          ? "bg-plate font-medium text-plate-ink"
-          : "text-ink-2 hover:bg-panel-2 hover:text-ink",
+        "group relative flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors duration-100",
+        exact ? "bg-panel-2 font-medium text-ink" : "text-ink-2 hover:bg-panel-2/70 hover:text-ink",
       )}
     >
       <Icon
         name={icon}
-        className={cx(
-          "size-4 shrink-0",
-          exact ? "text-plate-ink" : "text-ink-3 group-hover:text-ink-2",
-        )}
+        className={cx("size-4 shrink-0", exact ? "text-ink" : "text-ink-3 group-hover:text-ink-2")}
       />
       {label}
     </Link>
@@ -87,9 +82,7 @@ function NavLink({ href, label, icon, onClick }: Item & { onClick?: () => void }
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="space-y-0.5">
-      <p className="border-b border-line px-2.5 pb-1 mb-1.5 font-plate text-[12px] font-semibold tracking-[0.14em] text-ink-3 uppercase">
-        {title}
-      </p>
+      <p className="mb-1 px-2.5 text-xs font-medium text-ink-3">{title}</p>
       {children}
     </div>
   );
@@ -108,7 +101,7 @@ function OrgSwitcher() {
         if (e.target.value === "__new") router.push("/settings/organisation?new=1");
         else orgs.select(e.target.value);
       }}
-      className="h-10 w-full truncate rounded-[3px] border border-line-2 bg-panel px-2.5 text-sm font-medium transition-colors hover:border-ink-3"
+      className="h-9 w-full truncate rounded-md border border-line bg-panel px-2.5 text-sm font-medium shadow-card transition-colors hover:border-line-2"
     >
       {orgs.list.map((o) => (
         <option key={o.tenant_id} value={o.tenant_id}>
@@ -140,12 +133,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const close = () => setOpen(false);
   const initial = (user.name || user.email).slice(0, 1).toUpperCase();
   const sidebar = (
-    <nav className="flex h-full flex-col gap-5 overflow-y-auto px-4 py-5">
-      <Link href="/overview" className="flex items-center gap-2.5 px-1">
-        <Logo className="size-7" />
-        <span className="font-plate text-[20px] leading-none font-bold tracking-[0.12em] uppercase">
-          Sentinel
-        </span>
+    <nav className="flex h-full flex-col gap-5 overflow-y-auto px-3 py-4">
+      <Link href="/overview" className="flex items-center gap-2 px-1.5">
+        <Logo className="size-6" />
+        <span className="text-[15px] font-semibold tracking-tight">Sentinel</span>
       </Link>
       <OrgSwitcher />
       {NAV.map((group) => (
@@ -163,9 +154,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           <NavLink href="/admin" label="Superadmin" icon="shield" onClick={close} />
         )}
       </Section>
-      <div className="mt-auto rounded-[3px] border border-line bg-panel-2 p-2.5">
+      <div className="mt-auto rounded-lg border border-line p-2.5">
         <div className="flex items-center gap-2.5">
-          <span className="plate grid size-8 shrink-0 place-items-center text-sm tracking-normal">
+          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-panel-2 text-xs font-medium text-ink-2 ring-1 ring-line">
             {initial}
           </span>
           <p className="min-w-0 flex-1 truncate text-xs text-ink-2" title={user.email}>
@@ -176,7 +167,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <ThemeToggle />
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 rounded-[2px] px-2 py-1 text-xs text-ink-2 transition-colors hover:bg-panel hover:text-ink"
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-ink-2 transition-colors hover:bg-panel-2 hover:text-ink"
             onClick={async () => {
               await signOut();
               qc.clear();
@@ -192,7 +183,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="app-bg min-h-screen lg:grid lg:grid-cols-[248px_1fr]">
-      <aside className="hidden border-r border-line-2 bg-panel lg:sticky lg:top-0 lg:block lg:h-screen">
+      <aside className="hidden border-r border-line bg-panel lg:sticky lg:top-0 lg:block lg:h-screen">
         {sidebar}
       </aside>
       {open && (
@@ -207,17 +198,17 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       )}
       <div className="min-w-0">
-        <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-line-2 bg-panel px-4 py-2.5 lg:hidden">
+        <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-panel/90 px-4 py-2.5 backdrop-blur-md lg:hidden">
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="grid size-9 place-items-center rounded-[3px] border border-line-2 text-ink-2"
+            className="grid size-9 place-items-center rounded-md border border-line text-ink-2"
             aria-label="Menu"
           >
             <Icon name="menu" />
           </button>
           <Logo className="size-6" />
-          <span className="font-plate text-lg font-bold tracking-[0.12em] uppercase">Sentinel</span>
+          <span className="text-[15px] font-semibold tracking-tight">Sentinel</span>
         </div>
         {me.data?.impersonating && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warn/25 bg-warn/10 px-4 py-2 text-sm text-warn">

@@ -25,7 +25,7 @@ export function RecorderImport({
       </button>
     );
   return (
-    <div className="border-line mt-2 space-y-2 rounded-[3px] border p-3">
+    <div className="border-line mt-2 space-y-2 rounded-md border p-3">
       <p className="text-ink-3 text-xs">
         In Chrome: DevTools → Recorder → record the flow → Export → JSON. Paste it here. Typed
         passwords move to the Password field.
@@ -36,7 +36,7 @@ export function RecorderImport({
         onChange={(e) => setText(e.target.value)}
         spellCheck={false}
         placeholder='{"title": "…", "steps": [ … ]}'
-        className="border-line-2 bg-panel text-ink focus:border-brand w-full rounded-[3px] border px-3 py-1.5 font-mono text-xs focus:outline-none"
+        className="border-line-2 bg-panel text-ink focus:border-brand w-full rounded-md border px-3 py-1.5 font-mono text-xs focus:outline-none"
       />
       <div className="flex items-center gap-2">
         <Button

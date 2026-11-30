@@ -745,7 +745,7 @@ function SettingsTab({ s, canEdit }: { s: Settings; canEdit: boolean }) {
               disabled={!canEdit}
               value={form.allow}
               onChange={(e) => setForm({ ...form, allow: e.target.value })}
-              className="w-full rounded-[3px] border border-line-2 bg-panel px-3 py-1.5 font-mono text-xs text-ink"
+              className="w-full rounded-md border border-line-2 bg-panel px-3 py-1.5 font-mono text-xs text-ink"
               placeholder="10.20.0.0/24"
             />
           </Field>

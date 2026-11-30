@@ -71,7 +71,7 @@ export default function BillingPage() {
           name: "Sentinel",
           description: `${sub.name} plan`,
           prefill: { email: sub.email ?? undefined },
-          theme: { color: "#2563eb" },
+          theme: { color: "#18181b" },
           handler: () => resolve(),
           modal: { ondismiss: () => reject(new Error("Payment window closed")) },
         });

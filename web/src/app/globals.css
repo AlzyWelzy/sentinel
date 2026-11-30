@@ -4,8 +4,9 @@
 
 @theme {
   --font-sans:
-    var(--font-body), "Barlow", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-plate: var(--font-condensed), "Barlow Condensed", "Arial Narrow", sans-serif;
+    var(--font-body), "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Kept as an alias so older class names stay harmless: there is one typeface. */
+  --font-plate: var(--font-sans);
   --font-mono: var(--font-data), "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   --color-bg: var(--bg);
@@ -27,21 +28,19 @@
   --color-idle: var(--idle);
   --color-on-status: var(--on-status);
 
-  /* Steel cabinets: corners are barely broken. */
-  --radius-sm: 2px;
-  --radius-md: 3px;
-  --radius-lg: 3px;
-  --radius-xl: 4px;
-  --radius-2xl: 4px;
-  --radius-3xl: 6px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 12px;
+  --radius-3xl: 16px;
 
-  /* Enamel has no glow. One real depth: a pressed-steel edge and a soft drop for popovers. */
-  --shadow-card: 0 1px 0 0 var(--hl) inset;
-  --shadow-pop: 0 1px 0 0 var(--hl) inset, 0 10px 30px -10px rgb(0 0 0 / 0.35);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-pop: 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 32px -8px rgb(0 0 0 / 0.18);
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --animate-rise: rise 0.22s cubic-bezier(0.23, 1, 0.32, 1) both;
-  --animate-pulse-ring: trip 1.6s steps(2, jump-none) infinite;
+  --animate-rise: rise 0.2s cubic-bezier(0.23, 1, 0.32, 1) both;
+  --animate-pulse-ring: soft-pulse 2s ease-in-out infinite;
 }
 
 @keyframes rise {
@@ -51,56 +50,51 @@
   }
 }
 
-/* A tripped breaker's lamp: a slow two-step blink, not a glow. */
-@keyframes trip {
+@keyframes soft-pulse {
   50% {
-    opacity: 0.35;
+    opacity: 0.55;
   }
 }
 
-/* Light: a grey powder-coated panel in a lit equipment room. */
 :root {
-  --bg: #dfe1dc;
-  --panel: #f3f4f1;
-  --panel-2: #e8e9e5;
-  --line: #c9ccc5;
-  --line-2: #a9ada5;
-  --hl: rgb(255 255 255 / 0.7);
-  --ink: #151719;
-  --ink-2: #43474b;
-  --ink-3: #5c6165;
-  --plate: #17191b;
-  --plate-ink: #f1f2ee;
-  --brand: #1d4f91;
+  --bg: #fafafa;
+  --panel: #ffffff;
+  --panel-2: #f4f4f5;
+  --line: #e4e4e7;
+  --line-2: #d4d4d8;
+  --ink: #18181b;
+  --ink-2: #52525b;
+  --ink-3: #696971;
+  --plate: #18181b;
+  --plate-ink: #fafafa;
+  --brand: #1f5bd6;
   --brand-ink: #ffffff;
-  --ok: #1a6b3d;
-  --warn: #855600;
-  --bad: #b0330f;
-  --idle: #7d8286;
+  --ok: #116b34;
+  --warn: #9a4a06;
+  --bad: #c81e1e;
+  --idle: #a1a1aa;
   --on-status: #ffffff;
   color-scheme: light;
 }
 
-/* Dark: the same panel at night, charcoal enamel under a work lamp. */
 .dark {
-  --bg: #121416;
-  --panel: #1a1d20;
-  --panel-2: #22262a;
-  --line: #30353a;
-  --line-2: #464c52;
-  --hl: rgb(255 255 255 / 0.03);
-  --ink: #eceee9;
-  --ink-2: #b4b9b6;
-  --ink-3: #8a908e;
-  --plate: #e9ebe6;
-  --plate-ink: #121416;
-  --brand: #8fb4ec;
-  --brand-ink: #0d1520;
-  --ok: #4cc17f;
-  --warn: #e8ad35;
-  --bad: #ff7448;
-  --idle: #7c8386;
-  --on-status: #121416;
+  --bg: #0a0a0b;
+  --panel: #111113;
+  --panel-2: #18181b;
+  --line: #27272a;
+  --line-2: #3f3f46;
+  --ink: #fafafa;
+  --ink-2: #a1a1aa;
+  --ink-3: #8a8a93;
+  --plate: #fafafa;
+  --plate-ink: #09090b;
+  --brand: #60a5fa;
+  --brand-ink: #09090b;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --bad: #f87171;
+  --idle: #71717a;
+  --on-status: #09090b;
   color-scheme: dark;
 }
 
@@ -112,107 +106,55 @@ body {
 
 body {
   font-family: var(--font-sans);
-  font-feature-settings: "tnum" 0;
+  font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 
 ::selection {
-  background: var(--plate);
-  color: var(--plate-ink);
+  background: color-mix(in srgb, var(--brand) 22%, transparent);
 }
 
 :focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 2px solid color-mix(in srgb, var(--brand) 70%, transparent);
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: 4px;
 }
 
 .tabular {
-  font-variant-numeric: tabular-nums slashed-zero;
+  font-variant-numeric: tabular-nums;
 }
 
 .app-bg {
   background: var(--bg);
 }
 
-/* An engraved phenolic nameplate: condensed caps cut through to the light core. */
+/* An inverted label: the one solid neutral surface (avatars, selected items). */
 .plate {
   display: inline-flex;
   align-items: center;
   background: var(--plate);
   color: var(--plate-ink);
-  font-family: var(--font-plate);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  border-radius: 2px;
-  box-shadow:
-    0 1px 0 0 rgb(255 255 255 / 0.08) inset,
-    0 -1px 0 0 rgb(0 0 0 / 0.25) inset;
+  font-weight: 500;
+  border-radius: 9999px;
 }
 
-/* The mobile menu slides like a panel door on its hinge. */
+/* The mobile menu slides in from the left. */
 .drawer {
-  transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1);
+  transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1);
   @starting-style {
     transform: translateX(-100%);
   }
 }
 
-/* The landing panel: one circuit trips 1.6 s after load, its handle thrown
-   down, the reading replaced by the reason, the alert slip fed out below. */
-.landing-panel .circuit-trips {
-  animation: trip-row 0.01s 1.6s both;
-}
-.landing-panel .circuit-trips .handle {
-  animation: trip-handle 0.16s 1.6s cubic-bezier(0.23, 1, 0.32, 1) both;
-}
-.landing-panel .circuit-trips .reading {
-  animation: fade-out 0.12s 1.6s both;
-}
-.landing-panel .circuit-trips .reason {
-  clip-path: inset(0 100% 0 0);
-  animation: type-in 0.7s 1.75s steps(28, end) both;
-}
-.landing-panel .alert-slip {
-  animation: feed 0.3s 2.6s cubic-bezier(0.23, 1, 0.32, 1) both;
-}
-@keyframes trip-row {
-  to {
-    background: color-mix(in srgb, var(--bad) 9%, transparent);
-  }
-}
-@keyframes trip-handle {
-  to {
-    transform: translateY(9px);
-    fill: var(--bad);
-  }
-}
-@keyframes fade-out {
-  to {
-    opacity: 0;
-  }
-}
-@keyframes type-in {
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-@keyframes feed {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
-
-/* Scrollbars belong to the panel too. */
 * {
   scrollbar-color: var(--line-2) transparent;
   scrollbar-width: thin;
 }
 ::placeholder {
   color: var(--ink-3);
+  opacity: 0.8;
 }
 input,
 textarea {
@@ -241,10 +183,10 @@ a {
   color: var(--ink-2);
 }
 .u-legend .u-marker {
-  border-radius: 3px;
+  border-radius: 9999px;
 }
 .u-select {
-  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
 }
 
 /* Grid and flex children default to min-width: auto, so one long hostname

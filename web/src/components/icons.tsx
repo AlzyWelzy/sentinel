@@ -78,29 +78,21 @@ export function Icon({
   );
 }
 
-/** Sentinel's mark: a radar sweep inside a rounded square. The gradient is
- * CSS, not an SVG <linearGradient>, whose id would clash between copies (the
- * hidden sidebar's would win and the visible one would render blank). */
+/** Sentinel's mark: a pulse line in a rounded square, in the ink colour. */
 export function Logo({ className = "size-6" }: { className?: string }) {
-  // A breaker in its slot: the handle up means the circuit is energized.
   return (
     <span
       aria-hidden
-      className={`inline-grid shrink-0 place-items-center rounded-[2px] bg-plate ${className}`}
+      className={`inline-grid shrink-0 place-items-center rounded-[28%] bg-plate ${className}`}
     >
-      <svg viewBox="0 0 32 32" className="size-full">
-        <rect
-          x="11"
-          y="6"
-          width="10"
-          height="20"
-          rx="1"
-          fill="none"
+      <svg viewBox="0 0 32 32" className="size-full" fill="none">
+        <path
+          d="M7 17h4.5l2.5-6 4 11 2.5-5H25"
           stroke="var(--plate-ink)"
-          strokeWidth="1.6"
+          strokeWidth="2.25"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         />
-        <rect x="13" y="8" width="6" height="8" rx="0.6" fill="var(--plate-ink)" />
-        <path d="M6 26h4M22 26h4" stroke="var(--plate-ink)" strokeOpacity=".5" strokeWidth="1.6" />
       </svg>
     </span>
   );

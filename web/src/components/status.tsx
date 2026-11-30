@@ -34,5 +34,5 @@ export function StatusBadge({ status }: { status: string }) {
 
 export function SeverityBadge({ severity }: { severity: string }) {
   const tone: Tone = severity === "critical" ? "bad" : severity === "warning" ? "warn" : "brand";
-  return <Badge tone={tone}>{severity}</Badge>;
+  return <Badge tone={tone}>{severity.charAt(0).toUpperCase() + severity.slice(1)}</Badge>;
 }

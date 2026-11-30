@@ -13,7 +13,7 @@ Sentinel is its own project. It does not rely on any other project, and work her
 - **Own infrastructure:** use only Sentinel's own accounts, registry (`ghcr.io/alzywelzy/sentinel-*`), domain, servers, secrets and email provider. Never use another organisation's resources.
 - **The repo** is `AlzyWelzy/sentinel` on GitHub (renamed from `pulsegrid-beyond` on 2026-11-20, history anonymised) and public; the Go module path matches it.
 
-`README.md` has the feature list, `ROADMAP.md` what to build next and what waits for a key, `docs/policies.md` the operating policies, `ARCHITECTURE.md` the components, data flow and delivery guarantees, `SECURITY.md` accounts, tenancy and the threat model, `DEPLOYMENT.md` the single-VPS setup, backups and restores. This file holds what they don't: how work is done here, where things stand, and what was learned running the inherited code on a real fleet of about 80 servers.
+`README.md` has the feature list, `ROADMAP.md` what to build next and what waits for a key, `docs/policies.md` the operating policies, `ARCHITECTURE.md` the components, data flow and delivery guarantees, `SECURITY.md` accounts, tenancy and the threat model, `DEPLOYMENT.md` the single-VPS setup, backups and restores. `DESIGN.md` is the visual system for `web/` (calm and precise: neutral surfaces, Inter in sentence case, colour only for status); follow it for any UI change. This file holds what they don't: how work is done here, where things stand, and what was learned running the inherited code on a real fleet of about 80 servers.
 
 ## Ground rules
 

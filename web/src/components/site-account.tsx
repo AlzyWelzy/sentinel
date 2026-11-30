@@ -11,21 +11,21 @@ export function SiteAccountLink() {
     return (
       <Link
         href="/overview"
-        className="plate rounded-[3px] px-3.5 py-1.5 text-[15px] transition-transform duration-150 active:scale-[0.97]"
+        className="rounded-md bg-ink px-3.5 py-1.5 font-medium text-bg transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98]"
       >
         Open dashboard
       </Link>
     );
   return (
     <>
-      <Link href="/login" className="rounded-lg px-3 py-1.5 text-ink-2 transition hover:text-ink">
+      <Link href="/login" className="rounded-md px-3 py-1.5 text-ink-2 transition hover:text-ink">
         Sign in
       </Link>
       <Link
         href="/signup"
-        className="plate rounded-[3px] px-3.5 py-1.5 text-[15px] transition-transform duration-150 active:scale-[0.97]"
+        className="rounded-md bg-ink px-3.5 py-1.5 font-medium text-bg transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98]"
       >
-        Start monitoring
+        Start free
       </Link>
     </>
   );

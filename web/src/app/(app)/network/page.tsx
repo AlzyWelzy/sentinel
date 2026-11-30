@@ -123,7 +123,7 @@ function AddDevices({ onDone }: { onDone: () => void }) {
             value={addresses}
             onChange={(e) => setAddresses(e.target.value)}
             placeholder={"10.0.10.11\n10.0.10.12\ncore1.example.net"}
-            className="w-full rounded-[10px] border border-line bg-panel px-3 py-2 font-mono text-sm text-ink placeholder:text-ink-3 focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none"
+            className="w-full rounded-lg border border-line bg-panel px-3 py-2 font-mono text-sm text-ink placeholder:text-ink-3 focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none"
           />
         </Field>
       </div>

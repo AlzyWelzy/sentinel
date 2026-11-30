@@ -54,23 +54,22 @@ export default async function StatusPage({ params }: { params: Promise<{ slug: s
   const overall = page.status as string;
   return (
     <main className="relative mx-auto max-w-3xl px-4 pt-16 pb-12 sm:px-6">
-      <h1 className="border-b-2 border-ink pb-3 font-plate text-4xl leading-none font-bold text-ink uppercase">
-        {page.title}
-      </h1>
+      <h1 className="text-3xl font-semibold tracking-tight text-ink">{page.title}</h1>
       {page.description && <p className="mt-2 text-ink-2">{page.description}</p>}
-      <div
-        className={`mt-8 flex items-center gap-3 rounded-[3px] px-5 py-4 font-plate text-xl font-semibold tracking-[0.04em] text-on-status uppercase ${overall === "up" || overall === "operational" ? "bg-ok" : overall === "degraded" || overall === "partial" ? "bg-warn" : "bg-bad"}`}
-      >
-        <span className="inline-block h-4 w-2.5 rounded-[1px] bg-on-status" aria-hidden />
+      <div className="mt-8 flex items-center gap-3 rounded-lg border border-line bg-panel px-5 py-4 font-medium text-ink shadow-card">
+        <span
+          className={`inline-block size-2.5 rounded-full ${overall === "up" || overall === "operational" ? "bg-ok" : overall === "degraded" || overall === "partial" ? "bg-warn" : "bg-bad"}`}
+          aria-hidden
+        />
         {WORDS[overall] ?? overall}
       </div>
 
       {page.active.map((u) => (
         <section
           key={`${u.title}-${u.updated_at}`}
-          className="mt-4 rounded-[3px] border border-line bg-panel p-5"
+          className="mt-4 rounded-lg border border-line bg-panel p-5 shadow-card"
         >
-          <p className="font-plate text-[13px] font-semibold tracking-[0.08em] text-ink-2 uppercase">
+          <p className="text-xs font-medium text-ink-3 capitalize">
             {u.kind} · {u.state}
           </p>
           <h2 className="mt-1 font-semibold">{u.title}</h2>
@@ -78,13 +77,13 @@ export default async function StatusPage({ params }: { params: Promise<{ slug: s
         </section>
       ))}
 
-      <section className="mt-6 divide-y divide-line overflow-hidden rounded-[3px] border border-line bg-panel">
+      <section className="mt-6 divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel shadow-card">
         {page.items.map((i) => (
           <div key={i.label} className="p-4">
             <div className="flex items-center justify-between gap-3">
               <span className="flex items-center gap-2 font-medium">
                 <span
-                  className={`h-3 w-2 rounded-[1px] ${COLOR[i.status] ?? "bg-idle"}`}
+                  className={`size-2 rounded-full ${COLOR[i.status] ?? "bg-idle"}`}
                   aria-hidden
                 />
                 {i.label}
@@ -94,12 +93,12 @@ export default async function StatusPage({ params }: { params: Promise<{ slug: s
                 {i.response_ms != null ? ` · ${i.response_ms.toFixed(0)} ms` : ""}
               </span>
             </div>
-            <div className="mt-3 flex gap-px" aria-label="Daily uptime, last 90 days">
+            <div className="mt-3 flex gap-[2px]" aria-label="Daily uptime, last 90 days">
               {i.days.map((d) => (
                 <span
                   key={d.date}
                   title={`${d.date}: ${d.uptime == null ? "no data" : `${d.uptime.toFixed(2)}%`}`}
-                  className={`h-7 flex-1 rounded-[1px] ${dayColor(d.uptime)}`}
+                  className={`h-7 flex-1 rounded-[2px] ${dayColor(d.uptime)}`}
                 />
               ))}
             </div>
@@ -108,9 +107,7 @@ export default async function StatusPage({ params }: { params: Promise<{ slug: s
       </section>
 
       <section className="mt-8">
-        <h2 className="mb-3 font-plate text-xl font-semibold tracking-[0.04em] uppercase">
-          Recent incidents
-        </h2>
+        <h2 className="mb-3 text-base font-semibold">Recent incidents</h2>
         {page.incidents.length === 0 ? (
           <p className="text-sm text-ink-2">No incidents in the past week.</p>
         ) : (
@@ -118,7 +115,7 @@ export default async function StatusPage({ params }: { params: Promise<{ slug: s
             {page.incidents.map((x) => (
               <li
                 key={`${x.title}-${x.started_at}`}
-                className="rounded-xl border border-line bg-panel px-4 py-3 shadow-card"
+                className="rounded-lg border border-line bg-panel px-4 py-3 shadow-card"
               >
                 <p className="font-medium">{x.title}</p>
                 <p className="text-ink-3">

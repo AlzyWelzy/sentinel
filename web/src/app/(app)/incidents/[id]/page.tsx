@@ -219,7 +219,7 @@ export default function IncidentPage() {
                     className="flex min-w-0 items-center gap-2 border-b border-line px-4 py-2 text-sm sm:odd:border-r"
                   >
                     <span
-                      className="inline-block h-2.5 w-1.5 shrink-0 rounded-[1px] bg-bad"
+                      className="inline-block size-2 shrink-0 rounded-full bg-bad"
                       aria-hidden
                     />
                     <Link
@@ -273,7 +273,7 @@ export default function IncidentPage() {
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Add a note for the team…"
-                className="h-9 flex-1 rounded-[10px] border border-line bg-panel px-3 text-sm transition focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none"
+                className="h-9 flex-1 rounded-lg border border-line bg-panel px-3 text-sm transition focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none"
               />
               <Button type="submit">Add note</Button>
             </form>

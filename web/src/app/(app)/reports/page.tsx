@@ -85,14 +85,14 @@ export default function ReportsPage() {
         subtitle="Availability, incidents and resource use over a period."
         actions={
           <>
-            <div className="inline-flex rounded-[10px] border border-line bg-panel-2/70 p-0.5 shadow-[inset_0_1px_2px_rgb(0_0_0/0.05)]">
+            <div className="inline-flex rounded-lg border border-line bg-panel-2/70 p-0.5">
               {[7, 30, 90].map((d) => (
                 <button
                   key={d}
                   type="button"
                   onClick={() => setDays(d)}
                   className={cx(
-                    "rounded-lg px-2.5 py-1 text-xs font-medium transition",
+                    "rounded-md px-2.5 py-1 text-xs font-medium transition",
                     days === d ? "bg-panel text-ink shadow-card ring-1 ring-line" : "text-ink-3",
                   )}
                 >

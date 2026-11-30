@@ -57,7 +57,7 @@ export default function IncidentsPage() {
           )
         }
       />
-      <div className="mb-4 inline-flex rounded-[10px] border border-line bg-panel-2/70 p-0.5 shadow-[inset_0_1px_2px_rgb(0_0_0/0.05)]">
+      <div className="mb-4 inline-flex rounded-lg border border-line bg-panel-2/70 p-0.5">
         {(
           [
             ["open", "Open"],
