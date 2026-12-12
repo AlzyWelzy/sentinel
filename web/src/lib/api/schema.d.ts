@@ -2689,6 +2689,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/status-pages/{page_id}/subscribers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Subscribers */
+        get: operations["list_subscribers_v1_status_pages__page_id__subscribers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/status-pages/{page_id}/subscribers/{subscriber_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Subscriber */
+        delete: operations["remove_subscriber_v1_status_pages__page_id__subscribers__subscriber_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/status-pages/{page_id}/domain": {
         parameters: {
             query?: never;
@@ -6276,6 +6310,12 @@ export interface components {
              * @default true
              */
             published: boolean;
+            /**
+             * Allow Subscriptions
+             * @description visitors can subscribe to updates by email
+             * @default false
+             */
+            allow_subscriptions: boolean;
             /** Items */
             items?: components["schemas"]["ItemIn"][];
         };
@@ -6297,6 +6337,18 @@ export interface components {
             show_values: boolean;
             /** Published */
             published: boolean;
+            /** Allow Subscriptions */
+            allow_subscriptions: boolean;
+            /**
+             * Subscribers
+             * @description confirmed email subscribers
+             */
+            subscribers: number;
+            /**
+             * Subscribers Pending
+             * @description waiting to confirm
+             */
+            subscribers_pending: number;
             /** Items */
             items: components["schemas"]["ItemOut"][];
             /**
@@ -6541,6 +6593,11 @@ export interface components {
              * @default []
              */
             history: components["schemas"]["PublicUpdate"][];
+            /**
+             * Subscribe
+             * @default false
+             */
+            subscribe: boolean;
         };
         /** PublicUpdate */
         PublicUpdate: {
@@ -7615,6 +7672,23 @@ export interface components {
             name: string;
             /** Email */
             email: string | null;
+        };
+        /** SubscriberOut */
+        SubscriberOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string;
+            /** Confirmed */
+            confirmed: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** Summary */
         Summary: {
@@ -13591,7 +13665,10 @@ export interface operations {
     };
     create_update_v1_status_pages__page_id__updates_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description email the page's subscribers (on posting, or when the state changes) */
+                notify?: boolean;
+            };
             header?: never;
             path: {
                 page_id: string;
@@ -13626,7 +13703,10 @@ export interface operations {
     };
     edit_update_v1_status_pages__page_id__updates__update_id__put: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description email the page's subscribers (on posting, or when the state changes) */
+                notify?: boolean;
+            };
             header?: never;
             path: {
                 page_id: string;
@@ -13667,6 +13747,67 @@ export interface operations {
             path: {
                 page_id: string;
                 update_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_subscribers_v1_status_pages__page_id__subscribers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriberOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_subscriber_v1_status_pages__page_id__subscribers__subscriber_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+                subscriber_id: string;
             };
             cookie?: never;
         };

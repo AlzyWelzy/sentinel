@@ -149,7 +149,7 @@ Each phase ends with something that runs. **Done means:** a stranger can open se
 - [x] On-call rotations and overrides, escalation steps, rule edit, 7-day preview and test alerts, quiet hours and minimum severity per contact, incident snooze and the delivery list, server tags, dependencies, notes and allowed actions, insights (noisy rules, sizing, SLOs).
 - [x] Public site in `web/`: landing page at `/` (the dashboard is `/overview`), terms, privacy, and a setup and troubleshooting guide (`/help`), all rendered on the server.
 - [x] Incident merge, saved views (servers and logs), and a fleet wall with a full-screen TV mode.
-- [ ] Pricing and billing, if it's ever paid (the roadmap keeps room for it; nothing is built).
+- [x] Pricing and billing: plans and Razorpay subscriptions (Settings → Billing), off until the Razorpay keys are set; see Phase 7.
 - [x] Served on one origin: Caddy sends `/api/*` to the API and everything else to `web`.
 
 ### Phase 6: Polish and operations
@@ -182,10 +182,13 @@ Each phase ends with something that runs. **Done means:** a stranger can open se
 - [x] Real-browser checks (agent 0.12.0, `agent/checks/browser.go`, chromedp): steps (goto, click, type with `{{username}}`/`{{password}}`, wait, expect_text, expect_no_text, sleep), status, keyword, load time, script errors and failed requests as limits and metrics, a JPEG of the failing page (`pg:checkshot:<id>`, `GET /v1/checks/{id}/screenshot`). On probes all browser traffic goes through a loopback proxy using the public-address guard; remote browsers (`browser_ws`) only on customers' servers. One browser at a time per agent. Probe image: `sentinel-agent-browser` (Dockerfile `BROWSER=1`). Live: `e2e/api/browser_live.py`.
 - [x] Device insight (`GET /v1/network/devices/{id}/insight`, the device page's Insight card): availability, busiest and peak ports, errors, state changes, a 7×24 hourly traffic heatmap (UTC, the current hour included).
 - [x] Kuma notifiers: Microsoft 365 (Graph, OAuth client credentials in the catalog's `oauth`), Apprise API, Nostr (NIP-04 DMs, `alerter/nostr.go`); 103 providers.
-- [x] Plans (`proto/plans.json`, shared with ingest; a test keeps the copies equal): limits on servers, checks, status pages, members and IPDR only while Razorpay keys are set; organisations from before billing are `grandfathered`. Razorpay subscriptions, signed webhook (`billing_events` dedupes), superadmin `PUT /admin/v1/tenants/{id}/plan`. Migration 0041.
+- [x] Plans (`proto/plans.json`, shared with ingest; a test keeps the copies equal): limits on servers, checks, status pages, members, IPDR and history (`metrics_days`, `logs_days`: `billing.history_start` clamps chart and search ranges, 402 past the plan) only while Razorpay keys are set; organisations from before billing are `grandfathered`. Razorpay subscriptions, signed webhook (`billing_events` dedupes), superadmin `PUT /admin/v1/tenants/{id}/plan`. Migration 0041.
 - [x] Resend bounce/complaint webhook (Svix signature) marks contacts undeliverable; AI incident summaries (Claude, `services/ai_summary.py`, off without `ANTHROPIC_API_KEY`); dependency suggestions in Insights; installable PWA (`public/sw.js`, push with Acknowledge); Chrome Recorder import for browser checks (`web/src/lib/recorder.ts`, `npm test`); access reviews (migration 0042, `sentinel_members_with_2fa()`); `docs/policies.md`.
 - [x] Probes: VMs probe-eu/us/sg (Container-Optimized OS, cloud-init runs `sentinel-agent-browser:latest`) in the "Sentinel probes" organisation (`PROBE_ACCOUNT_IDS`); the project's org policy allows external IPs only for listed VMs (`compute.vmExternalIpAccess`), so add new VMs there first.
 - [x] Terraform provider releases from `terraform-v*` tags (`.github/workflows/terraform-provider.yml`); keeps only configured params in state.
+- [x] One email layout (`services/email_layout.py`, the alerter's copy in Go) for alerts, grouped outages, account emails, digests, reports and status page emails, light and dark.
+- [x] Status page updates posted from the app (Status pages → Manage) and email subscriptions (migration 0043, `services/subscriptions.py`): double opt-in, HMAC-signed links (no stored token; `AUTH_SECRET` or `AUTH_SECRET_PREVIOUS`), POST-only confirm and unsubscribe so link scanners can't act, rate limits per IP and address, 5,000 per page. An update with `notify` sets `notify_at`; the jobs service mails confirmed subscribers. Also on pages served from customers' own domains.
+- [x] Phones: incident cards, on-call lists, stacked status page rows, and `/now` (at a glance, a shortcut of the installed app).
 
 ### Verified end to end (dev stack, real containers)
 

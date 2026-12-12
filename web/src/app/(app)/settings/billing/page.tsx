@@ -45,6 +45,17 @@ const LIMITS: [key: "hosts" | "checks" | "status_pages" | "members", label: stri
   ["members", "Members"],
 ];
 
+// How far back the plan lets the organisation read.
+const HISTORY: [key: "metrics_days" | "logs_days", label: string][] = [
+  ["metrics_days", "Metrics history"],
+  ["logs_days", "Logs and traces history"],
+];
+
+function days(n: number | null | undefined) {
+  if (n == null) return "Everything stored";
+  return n === 1 ? "1 day" : `${n} days`;
+}
+
 const money = (n: number, currency: string) =>
   n === 0
     ? "Free"
@@ -184,6 +195,15 @@ export default function BillingPage() {
                       </tr>
                     );
                   })}
+                  {HISTORY.map(([k, label]) => (
+                    <tr key={k}>
+                      <td>{label}</td>
+                      <td />
+                      <td className="text-right tabular">
+                        {days(q.data.plan.limits[k] as number | null)}
+                      </td>
+                    </tr>
+                  ))}
                   <tr>
                     <td>IPDR evidence</td>
                     <td />
@@ -205,6 +225,11 @@ export default function BillingPage() {
                       {LIMITS.map(([k, label]) => (
                         <li key={k}>
                           {(p.limits[k] as number | null) ?? "Unlimited"} {label.toLowerCase()}
+                        </li>
+                      ))}
+                      {HISTORY.map(([k, label]) => (
+                        <li key={k}>
+                          {label}: {days(p.limits[k] as number | null).toLowerCase()}
                         </li>
                       ))}
                       <li>{p.limits.ipdr ? "IPDR evidence collection" : "No IPDR"}</li>

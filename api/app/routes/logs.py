@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from app.config import settings
 from app.models import Host
+from app.services import billing
 from app.services import logs as logstore
 from app.tenancy import Tenant, TenantContext
 
@@ -99,6 +100,7 @@ async def search_logs(
     if not hosts:
         return LogSearch(enabled=True, lines=[], limit=limit)
     s, e = _window(start, end)
+    s = await billing.history_start(t.db, t.tenant_id, "logs", s, e)
     start_ns, end_ns = s * 10**9, e * 10**9 + 10**9 - 1
     if after is not None:
         start_ns = max(after + 1, end_ns - MAX_RANGE_S * 10**9)
@@ -142,6 +144,7 @@ async def log_volume(
     if not hosts:
         return []
     s, e = _window(start, end)
+    s = await billing.history_start(t.db, t.tenant_id, "logs", s, e)
     step = max(60, (e - s) // 60)
     try:
         account = await logstore.account_id(t.db, t.tenant_id)
@@ -161,6 +164,7 @@ async def log_sources(
     if not hosts:
         return []
     s, e = _window(start or int(time.time()) - 86400, end)
+    s = await billing.history_start(t.db, t.tenant_id, "logs", s, e)
     try:
         account = await logstore.account_id(t.db, t.tenant_id)
         return await logstore.sources(account, list(hosts), s * 10**9, e * 10**9)

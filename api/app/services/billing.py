@@ -130,6 +130,49 @@ async def require_ipdr(db: AsyncSession, tenant_id: uuid.UUID) -> None:
         )
 
 
+HISTORY = {"metrics": ("metrics_days", "metrics"), "logs": ("logs_days", "logs and traces")}
+
+
+async def history_days(db: AsyncSession, tenant_id: uuid.UUID, kind: str) -> int | None:
+    """How many days back the plan lets the organisation read `kind`
+    (metrics, logs), or None for no limit (billing off, or a plan without one)."""
+    if not enabled():
+        return None
+    tenant = await db.get(Tenant, tenant_id)
+    return plan(tenant.plan if tenant else "free")["limits"].get(HISTORY[kind][0])
+
+
+def _too_old(p: dict[str, Any], days: int, kind: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_402_PAYMENT_REQUIRED,
+        detail=f"The {p['name']} plan keeps {days} days of {HISTORY[kind][1]}. "
+        "Upgrade the plan under Organisation → Billing to see further back.",
+    )
+
+
+async def history_start(
+    db: AsyncSession, tenant_id: uuid.UUID, kind: str, start: int, end: int
+) -> int:
+    """The start of a requested window, moved up to the plan's history
+    limit. A window that ends before the limit is refused (402)."""
+    days = await history_days(db, tenant_id, kind)
+    if days is None:
+        return start
+    floor = int(datetime.now(UTC).timestamp()) - days * 86400
+    if end <= floor:
+        tenant = await db.get(Tenant, tenant_id)
+        raise _too_old(plan(tenant.plan if tenant else "free"), days, kind)
+    return max(start, floor)
+
+
+async def require_history(db: AsyncSession, tenant_id: uuid.UUID, kind: str, seconds: int) -> None:
+    """402 when a named range (30d, 90d) reaches past the plan's history."""
+    days = await history_days(db, tenant_id, kind)
+    if days is not None and seconds > days * 86400:
+        tenant = await db.get(Tenant, tenant_id)
+        raise _too_old(plan(tenant.plan if tenant else "free"), days, kind)
+
+
 # ── Razorpay ─────────────────────────────────────────────────────────────────
 
 

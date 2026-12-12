@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 
 import type { components } from "@/lib/api/schema";
 
+import { Subscribe } from "./Subscribe";
+
 type PublicPage = components["schemas"]["PublicPage"];
 
 // Server-side only: the API on the private network (or the dev API).
@@ -137,6 +139,15 @@ export default async function StatusPage({ params }: { params: Promise<{ slug: s
           </ul>
         )}
       </section>
+      {page.subscribe && (
+        <section className="mt-8 rounded-lg border border-line bg-panel p-5 shadow-card">
+          <h2 className="text-base font-semibold">Get updates by email</h2>
+          <p className="mt-1 mb-4 text-sm text-ink-2">
+            We&apos;ll email you when something is posted here. Unsubscribe any time.
+          </p>
+          <Subscribe slug={(await params).slug} />
+        </section>
+      )}
       <footer className="mt-12 text-center text-xs text-ink-3">
         Updated {new Date(page.updated_at).toUTCString()} · Powered by Sentinel
       </footer>

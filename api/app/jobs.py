@@ -28,7 +28,7 @@ from sqlalchemy import select, text
 from app.config import settings
 from app.db import ServiceSession
 from app.models import Host, NotificationChannel, OutboundMessage, Tenant
-from app.services import digest, oncall, rollout
+from app.services import digest, oncall, rollout, subscriptions
 from app.services.heartbeats import redis
 from app.services.reports import build_summary, previous_month, render_html, render_text
 
@@ -356,8 +356,20 @@ async def ipdr_daily(now: datetime) -> None:
         )
 
 
+async def status_updates() -> int:
+    """Email status page subscribers the updates posted since the last run."""
+    async with ServiceSession() as db, db.begin():
+        return await subscriptions.send_pending(db)
+
+
 async def tick() -> None:
     now = datetime.now(UTC)
+    try:
+        n = await status_updates()
+        if n:
+            log.info("queued %d status update email(s)", n)
+    except Exception:
+        log.exception("status update emails failed")
     try:
         await rollouts(now)
     except Exception:

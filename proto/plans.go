@@ -17,6 +17,9 @@ type PlanLimits struct {
 	StatusPages *int `json:"status_pages"`
 	Members     *int `json:"members"`
 	IPDR        bool `json:"ipdr"`
+	// History the API lets the organisation read, in days.
+	MetricsDays *int `json:"metrics_days"`
+	LogsDays    *int `json:"logs_days"`
 }
 
 type Plan struct {

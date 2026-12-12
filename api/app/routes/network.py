@@ -762,6 +762,7 @@ async def device_traffic(
     h = await _get_device(t, device_id)
     if not 0 < end - start <= 400 * 86400:
         raise HTTPException(422, "Pick a range of up to 400 days")
+    start = await billing.history_start(t.db, t.tenant_id, "metrics", start, end)
     sel = f'host_id="{h.id}"'
     if ifname is not None:
         known = await t.db.scalar(
@@ -1344,6 +1345,7 @@ async def bandwidth(
         raise HTTPException(422, "Give month=YYYY-MM, or start and end (unix seconds)")
     if not 0 < end - start <= 93 * 86400:
         raise HTTPException(422, "The period is up to 93 days, and not in the future")
+    start = await billing.history_start(t.db, t.tenant_id, "metrics", start, end)
     rows = (
         await t.db.execute(
             select(NetworkInterface, Host.hostname)

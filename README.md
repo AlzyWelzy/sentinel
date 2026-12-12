@@ -221,7 +221,9 @@ a rollback or a pin can still download its version.
   identified → monitoring → resolved), planned maintenance and notices; open
   ones lead the page and set its banner, closed ones stay listed for two
   weeks. One-off maintenance windows on the page's servers announce
-  themselves.
+  themselves. **Email subscriptions** (off per page until turned on):
+  visitors subscribe from the page, confirm by email, and get each posted
+  update with an unsubscribe link.
 - **Insights** (`/v1/insights?days=30`): noisy rules with a concrete fix
   each (flapping → recovery level; clears itself within 5 minutes → longer
   duration; several a day → higher threshold), time to acknowledge and

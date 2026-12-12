@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 
 import {
   Badge,
@@ -14,13 +14,13 @@ import {
   Loading,
   Notice,
   PageHeader,
-  Table,
 } from "@/components/ui";
 import { api, errorText } from "@/lib/api/client";
 import { unwrap, useHosts } from "@/lib/queries";
 import { canEdit, useMe } from "@/lib/session";
 
 import { PageExtras } from "./PageExtras";
+import { PageUpdates } from "./PageUpdates";
 
 export default function StatusPagesPage() {
   const qc = useQueryClient();
@@ -51,6 +51,7 @@ export default function StatusPagesPage() {
             slug,
             published: true,
             show_values: true,
+            allow_subscriptions: false,
             items: Object.values(items).map((i) => ({
               label: i.label,
               host_id: i.host_id ?? null,
@@ -192,59 +193,53 @@ export default function StatusPagesPage() {
         ) : !pages.data?.length ? (
           <Empty title="No status pages" />
         ) : (
-          <Table>
-            <thead>
-              <tr>
-                <th>Page</th>
-                <th>Shows</th>
-                <th>State</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {pages.data.map((p) => (
-                <Fragment key={p.id}>
-                  <tr>
-                    <td>
-                      <a
-                        href={`/status/${p.slug}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="font-medium hover:text-brand"
+          <ul className="divide-y divide-line">
+            {pages.data.map((p) => (
+              <li key={p.id}>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+                  <div className="min-w-0 flex-1 basis-48">
+                    <a
+                      href={`/status/${p.slug}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium hover:text-brand"
+                    >
+                      {p.title}
+                    </a>
+                    <p className="truncate text-xs text-ink-3">
+                      {p.domain?.verified ? p.domain.domain : `/status/${p.slug}`}
+                    </p>
+                  </div>
+                  <p className="text-sm text-ink-2">
+                    {p.items.length} {p.items.length === 1 ? "item" : "items"}
+                    {p.allow_subscriptions && ` · ${p.subscribers} subscribed`}
+                  </p>
+                  {p.published ? <Badge tone="ok">public</Badge> : <Badge>draft</Badge>}
+                  <div className="ml-auto flex gap-1">
+                    <Button variant="ghost" onClick={() => setOpen(open === p.id ? null : p.id)}>
+                      {open === p.id ? "Close" : "Manage"}
+                    </Button>
+                    {editable && (
+                      <Button
+                        variant="ghost"
+                        onClick={() => confirm(`Delete ${p.title}?`) && remove.mutate(p.id)}
                       >
-                        {p.title}
-                      </a>
-                      <p className="text-xs text-ink-3">
-                        {p.domain?.verified ? p.domain.domain : `/status/${p.slug}`}
-                      </p>
-                    </td>
-                    <td className="text-ink-2">{p.items.length} items</td>
-                    <td>{p.published ? <Badge tone="ok">public</Badge> : <Badge>draft</Badge>}</td>
-                    <td className="whitespace-nowrap text-right">
-                      <Button variant="ghost" onClick={() => setOpen(open === p.id ? null : p.id)}>
-                        Domain and badges
+                        Delete
                       </Button>
-                      {editable && (
-                        <Button
-                          variant="ghost"
-                          onClick={() => confirm(`Delete ${p.title}?`) && remove.mutate(p.id)}
-                        >
-                          Delete
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                  {open === p.id && (
-                    <tr>
-                      <td colSpan={4}>
-                        <PageExtras page={p} editable={editable} />
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              ))}
-            </tbody>
-          </Table>
+                    )}
+                  </div>
+                </div>
+                {open === p.id && (
+                  <div className="space-y-8 border-t border-line bg-panel-2/30 px-4 py-4">
+                    <PageUpdates page={p} editable={editable} />
+                    <div className="border-t border-line pt-6">
+                      <PageExtras page={p} editable={editable} />
+                    </div>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
       </Card>
     </>

@@ -8917,6 +8917,18 @@
        "format": "uuid",
        "title": "Page Id"
       }
+     },
+     {
+      "name": "notify",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "email the page's subscribers (on posting, or when the state changes)",
+       "default": true,
+       "title": "Notify"
+      },
+      "description": "email the page's subscribers (on posting, or when the state changes)"
      }
     ],
     "requestBody": {
@@ -8982,6 +8994,18 @@
        "format": "uuid",
        "title": "Update Id"
       }
+     },
+     {
+      "name": "notify",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "email the page's subscribers (on posting, or when the state changes)",
+       "default": true,
+       "title": "Notify"
+      },
+      "description": "email the page's subscribers (on posting, or when the state changes)"
      }
     ],
     "requestBody": {
@@ -9044,6 +9068,103 @@
        "type": "string",
        "format": "uuid",
        "title": "Update Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/status-pages/{page_id}/subscribers": {
+   "get": {
+    "summary": "List Subscribers",
+    "operationId": "list_subscribers_v1_status_pages__page_id__subscribers_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "page_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Page Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/SubscriberOut"
+         },
+         "title": "Response List Subscribers V1 Status Pages  Page Id  Subscribers Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/status-pages/{page_id}/subscribers/{subscriber_id}": {
+   "delete": {
+    "summary": "Remove Subscriber",
+    "operationId": "remove_subscriber_v1_status_pages__page_id__subscribers__subscriber_id__delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "page_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Page Id"
+      }
+     },
+     {
+      "name": "subscriber_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Subscriber Id"
       }
      }
     ],
@@ -19896,6 +20017,12 @@
       "title": "Published",
       "default": true
      },
+     "allow_subscriptions": {
+      "type": "boolean",
+      "title": "Allow Subscriptions",
+      "description": "visitors can subscribe to updates by email",
+      "default": false
+     },
      "items": {
       "items": {
        "$ref": "#/components/schemas/ItemIn"
@@ -19956,6 +20083,20 @@
       "type": "boolean",
       "title": "Published"
      },
+     "allow_subscriptions": {
+      "type": "boolean",
+      "title": "Allow Subscriptions"
+     },
+     "subscribers": {
+      "type": "integer",
+      "title": "Subscribers",
+      "description": "confirmed email subscribers"
+     },
+     "subscribers_pending": {
+      "type": "integer",
+      "title": "Subscribers Pending",
+      "description": "waiting to confirm"
+     },
      "items": {
       "items": {
        "$ref": "#/components/schemas/ItemOut"
@@ -19982,6 +20123,9 @@
      "description",
      "show_values",
      "published",
+     "allow_subscriptions",
+     "subscribers",
+     "subscribers_pending",
      "items",
      "created_at",
      "updated_at"
@@ -20656,6 +20800,11 @@
       "type": "array",
       "title": "History",
       "default": []
+     },
+     "subscribe": {
+      "type": "boolean",
+      "title": "Subscribe",
+      "default": false
      }
     },
     "type": "object",
@@ -23777,6 +23926,36 @@
      "email"
     ],
     "title": "SubscribeOut"
+   },
+   "SubscriberOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "email": {
+      "type": "string",
+      "title": "Email"
+     },
+     "confirmed": {
+      "type": "boolean",
+      "title": "Confirmed"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "email",
+     "confirmed",
+     "created_at"
+    ],
+    "title": "SubscriberOut"
    },
    "Summary": {
     "properties": {

@@ -19,6 +19,7 @@ from sqlalchemy import select
 
 from app.models import Host, HostInventory
 from app.routes.ranges import RANGES, Range
+from app.services import billing
 from app.services.metrics import MetricsUnavailable, query_instant, query_series
 from app.tenancy import Tenant, TenantContext
 
@@ -254,6 +255,7 @@ async def plugin_metrics(
         raise HTTPException(status_code=422, detail="unknown plugin")
     host = await _host(t, host_id)
     seconds, step = RANGES[range_]
+    await billing.require_history(t.db, t.tenant_id, "metrics", seconds)
     end = int(time.time())
     sel = _sel(host.id, plugin)
     out = []
@@ -339,6 +341,7 @@ async def custom_metric(
         raise HTTPException(status_code=422, detail="not a custom metric")
     host = await _host(t, host_id)
     seconds, step = RANGES[range_]
+    await billing.require_history(t.db, t.tenant_id, "metrics", seconds)
     end = int(time.time())
     try:
         series = await query_series(

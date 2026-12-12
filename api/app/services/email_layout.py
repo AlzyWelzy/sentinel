@@ -268,8 +268,13 @@ def page(
 
 
 def footer_link(text: str, path: str) -> str:
+    """A muted, underlined link to a page of the app, for the footer."""
+    return footer_anchor(text, app_url(path))
+
+
+def footer_anchor(text: str, href: str) -> str:
     """A muted, underlined link for the footer."""
     return (
-        f'<a href="{escape(app_url(path), quote=True)}" class="ink3" style="color:{INK3};'
+        f'<a href="{escape(href, quote=True)}" class="ink3" style="color:{INK3};'
         f'text-decoration:underline;">{escape(text)}</a>'
     )

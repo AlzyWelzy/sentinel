@@ -25,14 +25,15 @@ Each of these is built, tested and deployed, and stays off until its setting is 
 - **Browser checks from Chrome Recorder:** checks import a Chrome DevTools Recorder export.
 - **Notifiers:** Microsoft 365 through Graph, Apprise and Nostr, making 103 notification providers.
 - **Access reviews and policies:** access reviews in Settings, and the operating policies in `docs/policies.md`.
+- **Calm emails:** alerts, grouped outages, account emails, digests and reports share one layout in the app's style, with dark mode.
+- **History by plan:** each plan keeps a set number of days of metrics and of logs and traces (Free 30 and 3, Pro 400 and 7, Business everything stored and 14). Charts and searches further back are refused with a message naming the plan, while billing is on.
+- **Status page updates and subscriptions:** post incident and maintenance updates from the app, and let visitors subscribe by email. Each address is confirmed first, and every email has an unsubscribe link.
+- **Phones:** the incident list, on-call and status pages are laid out for small screens, and `/now` is an at-a-glance view (also a shortcut on the installed app).
 
 ## Next
 
 1. **IPDR on real gear:** a FortiGate and Arista switches sending to a real collector, then a review of the export format with whoever will receive it.
 2. **Google and GitHub sign-in.** Skipped on 2026-11-24; this needs OAuth apps in the owner's accounts.
-3. **Usage-based limits:** enforce plan retention (metrics days, log days) as well as counts.
-4. **Mobile polish:** on-call schedule and incident list tuned for small screens, and a widget-style status view.
-5. **Status page subscriptions:** visitors subscribe to updates by email.
 
 ## Later
 

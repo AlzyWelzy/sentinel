@@ -15,7 +15,7 @@ import {
   Notice,
   PageHeader,
   Select,
-  Table,
+  cx,
 } from "@/components/ui";
 import { api, errorText } from "@/lib/api/client";
 import { dateTime } from "@/lib/format";
@@ -113,116 +113,119 @@ export default function OncallPage() {
           <Notice tone={msg.tone}>{msg.text}</Notice>
         </div>
       )}
-      {editable && (
-        <Card title="New rotation" className="mb-6">
-          <form
-            className="space-y-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              create.mutate();
-            }}
-          >
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Name">
-                <Input
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Primary"
-                />
-              </Field>
-              <Field label="Hand over every" hint={`Starting now, in ${tz}.`}>
-                <Select
-                  value={hours}
-                  onChange={(e) => setHours(Number(e.target.value))}
-                  className="w-full"
-                >
-                  <option value={24}>Day</option>
-                  <option value={168}>Week</option>
-                  <option value={336}>Two weeks</option>
-                </Select>
-              </Field>
-            </div>
-            <div className="space-y-2">
-              <p className="text-sm font-medium">Responders, in order</p>
-              {responders.map((r, i) => (
-                <div key={i} className="flex flex-wrap items-center gap-2">
+      {/* Phones show who is on call first; the form follows. */}
+      <div className="flex flex-col">
+        {editable && (
+          <Card title="New rotation" className="order-last mt-6 sm:order-none sm:mt-0 sm:mb-6">
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                create.mutate();
+              }}
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Name">
                   <Input
-                    value={r.name}
-                    placeholder={`Person ${i + 1}`}
-                    onChange={(e) =>
-                      setResponders(
-                        responders.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)),
-                      )
-                    }
-                    className="max-w-48"
-                    aria-label={`Responder ${i + 1} name`}
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Primary"
                   />
-                  {channels.data
-                    ?.filter((c) => c.verified)
-                    .map((c) => (
-                      <label key={c.id} className="flex items-center gap-1 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={r.channel_ids.includes(c.id)}
-                          onChange={(e) =>
-                            setResponders(
-                              responders.map((x, j) =>
-                                j === i
-                                  ? {
-                                      ...x,
-                                      channel_ids: e.target.checked
-                                        ? [...x.channel_ids, c.id]
-                                        : x.channel_ids.filter((y) => y !== c.id),
-                                    }
-                                  : x,
-                              ),
-                            )
-                          }
-                        />
-                        {c.label ?? c.target}
-                      </label>
-                    ))}
-                </div>
-              ))}
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setResponders([...responders, { name: "", channel_ids: [] }])}
-              >
-                Add responder
+                </Field>
+                <Field label="Hand over every" hint={`Starting now, in ${tz}.`}>
+                  <Select
+                    value={hours}
+                    onChange={(e) => setHours(Number(e.target.value))}
+                    className="w-full"
+                  >
+                    <option value={24}>Day</option>
+                    <option value={168}>Week</option>
+                    <option value={336}>Two weeks</option>
+                  </Select>
+                </Field>
+              </div>
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Responders, in order</p>
+                {responders.map((r, i) => (
+                  <div key={i} className="flex flex-wrap items-center gap-2">
+                    <Input
+                      value={r.name}
+                      placeholder={`Person ${i + 1}`}
+                      onChange={(e) =>
+                        setResponders(
+                          responders.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)),
+                        )
+                      }
+                      className="max-w-48"
+                      aria-label={`Responder ${i + 1} name`}
+                    />
+                    {channels.data
+                      ?.filter((c) => c.verified)
+                      .map((c) => (
+                        <label key={c.id} className="flex items-center gap-1 text-sm">
+                          <input
+                            type="checkbox"
+                            checked={r.channel_ids.includes(c.id)}
+                            onChange={(e) =>
+                              setResponders(
+                                responders.map((x, j) =>
+                                  j === i
+                                    ? {
+                                        ...x,
+                                        channel_ids: e.target.checked
+                                          ? [...x.channel_ids, c.id]
+                                          : x.channel_ids.filter((y) => y !== c.id),
+                                      }
+                                    : x,
+                                ),
+                              )
+                            }
+                          />
+                          {c.label ?? c.target}
+                        </label>
+                      ))}
+                  </div>
+                ))}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setResponders([...responders, { name: "", channel_ids: [] }])}
+                >
+                  Add responder
+                </Button>
+              </div>
+              <Button type="submit" variant="primary" loading={create.isPending}>
+                Create rotation
               </Button>
-            </div>
-            <Button type="submit" variant="primary" loading={create.isPending}>
-              Create rotation
-            </Button>
-          </form>
-        </Card>
-      )}
-      {schedules.isLoading ? (
-        <Loading />
-      ) : schedules.error ? (
-        <ErrorState message={errorText(schedules.error)} />
-      ) : !schedules.data?.length ? (
-        <Card>
-          <Empty title="No rotations">
-            Create one, then choose it under Notify on an alert rule.
-          </Empty>
-        </Card>
-      ) : (
-        <div className="space-y-6">
-          {schedules.data.map((s) => (
-            <Schedule
-              key={s.id}
-              s={s}
-              editable={editable}
-              contactName={contactName}
-              onDelete={() => confirm(`Delete ${s.name}?`) && remove.mutate(s.id)}
-              onOverride={(who, from, to) => override.mutate([s.id, who, from, to])}
-            />
-          ))}
-        </div>
-      )}
+            </form>
+          </Card>
+        )}
+        {schedules.isLoading ? (
+          <Loading />
+        ) : schedules.error ? (
+          <ErrorState message={errorText(schedules.error)} />
+        ) : !schedules.data?.length ? (
+          <Card>
+            <Empty title="No rotations">
+              Create one, then choose it under Notify on an alert rule.
+            </Empty>
+          </Card>
+        ) : (
+          <div className="space-y-6">
+            {schedules.data.map((s) => (
+              <Schedule
+                key={s.id}
+                s={s}
+                editable={editable}
+                contactName={contactName}
+                onDelete={() => confirm(`Delete ${s.name}?`) && remove.mutate(s.id)}
+                onOverride={(who, from, to) => override.mutate([s.id, who, from, to])}
+              />
+            ))}
+          </div>
+        )}
+      </div>
     </>
   );
 }
@@ -288,36 +291,55 @@ function Schedule({
           </p>
         </div>
       </div>
-      <Table>
-        <tbody>
-          {people.map((p, i) => (
-            <tr key={i}>
-              <td className="font-medium">
-                {i + 1}. {p.name}
-              </td>
-              <td className="text-ink-2">{p.channel_ids.map(contactName).join(", ")}</td>
-            </tr>
-          ))}
-        </tbody>
-      </Table>
+      <ol className="mt-4 divide-y divide-line rounded-lg border border-line">
+        {people.map((p, i) => (
+          <li
+            key={i}
+            className={cx(
+              "flex flex-col gap-0.5 px-3 py-2 text-sm sm:flex-row sm:items-center sm:gap-4",
+              now?.name === p.name && "bg-panel-2/60",
+            )}
+          >
+            <span className="flex items-center gap-2 font-medium sm:w-48">
+              <span className="text-ink-3 tabular">{i + 1}</span>
+              {p.name}
+              {now?.name === p.name && <Badge tone="ok">on call</Badge>}
+            </span>
+            <span className="min-w-0 break-words text-ink-2">
+              {p.channel_ids.map(contactName).join(", ") || "No contacts"}
+            </span>
+          </li>
+        ))}
+      </ol>
       {s.overrides.length > 0 && (
-        <p className="mt-3 text-sm text-ink-2">
-          Overrides:{" "}
-          {s.overrides
-            .map((o) => `${o.responder.name} ${dateTime(o.starts_at)} – ${dateTime(o.ends_at)}`)
-            .join("; ")}
-        </p>
+        <div className="mt-4">
+          <p className="mb-1.5 text-xs font-medium text-ink-3">Overrides</p>
+          <ul className="space-y-1 text-sm">
+            {s.overrides.map((o) => (
+              <li key={o.id} className="flex flex-wrap gap-x-2">
+                <span className="font-medium">{o.responder.name}</span>
+                <span className="text-ink-2">
+                  {dateTime(o.starts_at)} – {dateTime(o.ends_at)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {editable && people.length > 0 && (
         <form
-          className="mt-4 flex flex-wrap items-end gap-2"
+          className="mt-4 grid gap-2 sm:flex sm:flex-wrap sm:items-end"
           onSubmit={(e) => {
             e.preventDefault();
             onOverride(people[who]!, from, to);
           }}
         >
           <Field label="Cover with">
-            <Select value={who} onChange={(e) => setWho(Number(e.target.value))}>
+            <Select
+              value={who}
+              onChange={(e) => setWho(Number(e.target.value))}
+              className="w-full sm:w-auto"
+            >
               {people.map((p, i) => (
                 <option key={i} value={i}>
                   {p.name}
@@ -331,7 +353,9 @@ function Schedule({
           <Field label="Until">
             <Input type="datetime-local" value={to} onChange={(e) => setTo(e.target.value)} />
           </Field>
-          <Button type="submit">Add override</Button>
+          <Button type="submit" className="w-full sm:w-auto">
+            Add override
+          </Button>
         </form>
       )}
     </Card>

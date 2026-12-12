@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.models import Dashboard, Host
 from app.routes.v1 import MetricName
-from app.services import metrics
+from app.services import billing, metrics
 from app.tenancy import Tenant, TenantContext
 from app.validation import Trimmed, normalize_tag
 
@@ -182,6 +182,7 @@ async def compare(
     start = start or end - 3600
     if start >= end:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "start must be before end")
+    start = await billing.history_start(t.db, t.tenant_id, "metrics", start, end)
     step = step or max(60, (end - start) // 300)
     try:
         rows = await metrics.query_compare(t.tenant_id, list(names), metric, start, end, step)

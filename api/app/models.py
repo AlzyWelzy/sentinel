@@ -381,8 +381,24 @@ class StatusPage(TenantScoped):
     domain: Mapped[str | None] = mapped_column(Text)
     domain_token: Mapped[str | None] = mapped_column(Text)
     domain_verified_at: Mapped[datetime | None]
+    allow_subscriptions: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class StatusSubscriber(TenantScoped):
+    """A visitor who asked for a status page's updates by email. Nothing is
+    sent but the confirmation until confirmed_at is set."""
+
+    __tablename__ = "status_subscribers"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True, default=uuid.uuid4)
+    page_id: Mapped[uuid.UUID] = mapped_column(
+        UUID, ForeignKey("status_pages.id", ondelete="CASCADE")
+    )
+    email: Mapped[str] = mapped_column(Text)
+    confirmed_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class StatusPageUpdate(TenantScoped):
@@ -400,6 +416,9 @@ class StatusPageUpdate(TenantScoped):
     ends_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # Set when posted or when the state changes; the jobs worker emails the
+    # page's subscribers and clears it.
+    notify_at: Mapped[datetime | None]
 
 
 class StatusPageItem(TenantScoped):

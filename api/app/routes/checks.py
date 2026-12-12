@@ -899,6 +899,7 @@ async def check_metrics(
     and up/down series per location (probe region or host)."""
     check = await _get(t, check_id)
     seconds, step = RANGES[range_]
+    await billing.require_history(t.db, t.tenant_id, "metrics", seconds)
     end = int(datetime.now(UTC).timestamp())
     sel = f'check_id="{check.id}"'
     legend = ["probe", "host_id"]

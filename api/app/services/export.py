@@ -29,6 +29,8 @@ from app.models import (
     SNMPCredential,
     StatusPage,
     StatusPageItem,
+    StatusPageUpdate,
+    StatusSubscriber,
     Tenant,
     TenantMember,
 )
@@ -138,6 +140,8 @@ async def build(db: AsyncSession, tenant_id: uuid.UUID) -> dict:
         "dashboards": [_row(d) for d in await _all(db, Dashboard, tenant_id)],
         "status_pages": [_row(p) for p in await _all(db, StatusPage, tenant_id)],
         "status_page_items": [_row(i) for i in await _all(db, StatusPageItem, tenant_id)],
+        "status_page_updates": [_row(u) for u in await _all(db, StatusPageUpdate, tenant_id)],
+        "status_subscribers": [_row(s) for s in await _all(db, StatusSubscriber, tenant_id)],
         "incidents": incidents,
         "audit_log": [
             {

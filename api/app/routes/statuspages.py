@@ -20,9 +20,9 @@ from urllib.parse import urlparse
 
 import dns.asyncresolver
 import dns.exception
-from fastapi import APIRouter, Header, HTTPException, Query, Response, status
-from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field, model_validator
+from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
+from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel, EmailStr, Field, TypeAdapter, model_validator
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
@@ -37,8 +37,10 @@ from app.models import (
     StatusPage,
     StatusPageItem,
     StatusPageUpdate,
+    StatusSubscriber,
 )
-from app.services import badges, billing, cfsaas, checkresults
+from app.routes.ack import simple_page
+from app.services import badges, billing, cfsaas, checkresults, ratelimit, subscriptions
 from app.services.heartbeats import is_online, last_seen
 from app.services.metrics import MetricsUnavailable, query_instant, query_series
 from app.tenancy import Tenant, TenantContext
@@ -70,6 +72,9 @@ class PageIn(BaseModel):
     description: str | None = Field(default=None, max_length=2000)
     show_values: bool = True
     published: bool = True
+    allow_subscriptions: bool = Field(
+        default=False, description="visitors can subscribe to updates by email"
+    )
     items: list[ItemIn] = Field(default_factory=list, max_length=MAX_ITEMS)
 
 
@@ -95,6 +100,9 @@ class PageOut(BaseModel):
     description: str | None
     show_values: bool
     published: bool
+    allow_subscriptions: bool
+    subscribers: int = Field(description="confirmed email subscribers")
+    subscribers_pending: int = Field(description="waiting to confirm")
     items: list[ItemOut]
     created_at: datetime
     updated_at: datetime
@@ -117,6 +125,7 @@ def _domain_out(p: StatusPage) -> DomainOut | None:
 
 
 async def _page_out(t: TenantContext, p: StatusPage) -> PageOut:
+    confirmed, pending = await subscriptions.counts(t.db, p.id)
     items = await t.db.scalars(
         select(StatusPageItem)
         .where(StatusPageItem.page_id == p.id, StatusPageItem.tenant_id == t.tenant_id)
@@ -129,6 +138,9 @@ async def _page_out(t: TenantContext, p: StatusPage) -> PageOut:
         description=p.description,
         show_values=p.show_values,
         published=p.published,
+        allow_subscriptions=p.allow_subscriptions,
+        subscribers=confirmed,
+        subscribers_pending=pending,
         domain=_domain_out(p),
         items=[
             ItemOut(
@@ -345,10 +357,19 @@ async def list_updates(page_id: uuid.UUID, t: Tenant) -> list[UpdateOut]:
     return [_update_out(u) for u in rows]
 
 
+NotifyParam = Annotated[
+    bool, Query(description="email the page's subscribers (on posting, or when the state changes)")
+]
+
+
 @router.post("/{page_id}/updates", status_code=status.HTTP_201_CREATED)
-async def create_update(page_id: uuid.UUID, body: UpdateIn, t: Tenant) -> UpdateOut:
+async def create_update(
+    page_id: uuid.UUID, body: UpdateIn, t: Tenant, notify: NotifyParam = True
+) -> UpdateOut:
     page = await _get(t, page_id)
     u = StatusPageUpdate(tenant_id=t.tenant_id, page_id=page.id, **body.model_dump())
+    if notify and page.allow_subscriptions:
+        u.notify_at = datetime.now(UTC)
     t.db.add(u)
     _cache.pop(page.slug, None)
     await t.db.flush()
@@ -358,10 +379,12 @@ async def create_update(page_id: uuid.UUID, body: UpdateIn, t: Tenant) -> Update
 
 @router.put("/{page_id}/updates/{update_id}")
 async def edit_update(
-    page_id: uuid.UUID, update_id: uuid.UUID, body: UpdateIn, t: Tenant
+    page_id: uuid.UUID, update_id: uuid.UUID, body: UpdateIn, t: Tenant, notify: NotifyParam = True
 ) -> UpdateOut:
     page = await _get(t, page_id)
     u = await _get_update(t, page, update_id)
+    if notify and page.allow_subscriptions and body.state != u.state:
+        u.notify_at = datetime.now(UTC)
     for field, value in body.model_dump().items():
         setattr(u, field, value)
     u.updated_at = datetime.now(UTC)
@@ -375,6 +398,42 @@ async def delete_update(page_id: uuid.UUID, update_id: uuid.UUID, t: Tenant) -> 
     page = await _get(t, page_id)
     await t.db.delete(await _get_update(t, page, update_id))
     _cache.pop(page.slug, None)
+
+
+class SubscriberOut(BaseModel):
+    id: uuid.UUID
+    email: str
+    confirmed: bool
+    created_at: datetime
+
+
+@router.get("/{page_id}/subscribers")
+async def list_subscribers(page_id: uuid.UUID, t: Tenant) -> list[SubscriberOut]:
+    page = await _get(t, page_id)
+    rows = await t.db.scalars(
+        select(StatusSubscriber)
+        .where(StatusSubscriber.page_id == page.id, StatusSubscriber.tenant_id == t.tenant_id)
+        .order_by(StatusSubscriber.created_at.desc())
+        .limit(subscriptions.MAX_SUBSCRIBERS)
+    )
+    return [
+        SubscriberOut(
+            id=r.id, email=r.email, confirmed=r.confirmed_at is not None, created_at=r.created_at
+        )
+        for r in rows
+    ]
+
+
+@router.delete("/{page_id}/subscribers/{subscriber_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_subscriber(page_id: uuid.UUID, subscriber_id: uuid.UUID, t: Tenant) -> None:
+    page = await _get(t, page_id)
+    await t.db.execute(
+        delete(StatusSubscriber).where(
+            StatusSubscriber.id == subscriber_id,
+            StatusSubscriber.page_id == page.id,
+            StatusSubscriber.tenant_id == t.tenant_id,
+        )
+    )
 
 
 # ── Public view ──────────────────────────────────────────────────────────────
@@ -423,6 +482,8 @@ class PublicPage(BaseModel):
     active: list[PublicUpdate] = []
     # Closed ones from the last 14 days.
     history: list[PublicUpdate] = []
+    # The owner lets visitors subscribe to updates by email.
+    subscribe: bool = False
 
 
 CACHE_SECONDS = 30
@@ -656,6 +717,7 @@ async def build_public(slug: str) -> PublicPage | None:
     ):
         overall = "maintenance"
     result = PublicPage(
+        subscribe=page.allow_subscriptions,
         title=page.title,
         description=page.description,
         status=overall,
@@ -735,6 +797,11 @@ color:var(--ink2);white-space:pre-wrap}.update small{display:block;margin-top:8p
 .bars{display:flex;gap:2px;margin-top:12px;height:28px}.bars i{flex:1;border-radius:2px}
 ul{list-style:none;margin:0;padding:0}li{margin-top:8px;padding:12px 16px;font-size:14px}
 li b{font-weight:500}small{color:var(--ink3);font-size:13px}
+.sub{margin-top:32px;padding:20px}.sub h2{margin:0}.sub p{margin:4px 0 16px;font-size:14px;color:var(--ink2)}
+.sub form{display:flex;gap:8px;flex-wrap:wrap}.sub input{flex:1;min-width:0;height:36px;padding:0 12px;
+font:inherit;font-size:14px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.sub button{height:36px;padding:0 16px;font:inherit;font-size:14px;font-weight:500;color:var(--bg);
+background:var(--ink);border:0;border-radius:6px;cursor:pointer}
 footer{margin-top:48px;text-align:center;font-size:12px;color:var(--ink3)}
 @media (max-width:520px){.row{flex-direction:column;align-items:flex-start;gap:4px}}
 """
@@ -801,6 +868,17 @@ async def public_status_html(slug: str) -> HTMLResponse:
         or '<li class="box"><small>No incidents in the past week.</small></li>'
     )
     description = f'<p class="lead">{e(page.description)}</p>' if page.description else ""
+    subscribe = ""
+    if page.subscribe:
+        action = f"{settings.PUBLIC_API_URL.rstrip('/')}/public/status/{slug}/subscribe"
+        subscribe = (
+            '<section class="box sub"><h2>Get updates by email</h2>'
+            "<p>We'll email you when something is posted here. Unsubscribe any time.</p>"
+            f'<form method="post" action="{e(action, quote=True)}">'
+            '<input type="email" name="email" required autocomplete="email" '
+            'placeholder="you@example.com" aria-label="Email address">'
+            '<button type="submit">Subscribe</button></form></section>'
+        )
     body = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="60">
 <title>{e(page.title)}</title><style>{STATUS_STYLE}</style></head>
@@ -808,9 +886,129 @@ async def public_status_html(slug: str) -> HTMLResponse:
 <div class="box banner"><span class="dot" style="background:{colour}"></span>{text}</div>{active}
 <section class="box items">{"".join(rows)}</section>
 <h2>Recent incidents</h2><ul>{incidents}</ul>
-{f"<h2>Past updates</h2>{history}" if history else ""}
+{f"<h2>Past updates</h2>{history}" if history else ""}{subscribe}
 <footer>Updated {page.updated_at:%d %b %Y %H:%M} UTC · Powered by Sentinel</footer></main></body></html>"""
     return HTMLResponse(body, headers={"Cache-Control": f"public, max-age={CACHE_SECONDS}"})
+
+
+# --- Email subscriptions ---------------------------------------------------
+
+_EMAIL = TypeAdapter(EmailStr)
+SUBSCRIBED = (
+    "Check your inbox: we sent a link to confirm. Nothing else is sent until you follow it."
+)
+
+
+def _sub_footer(title: str) -> str:
+    return f"Status updates for {title}, sent by Sentinel."
+
+
+@public.post("/public/status/{slug}/subscribe", include_in_schema=False)
+async def subscribe(slug: str, request: Request) -> Response:
+    """Subscribe an address to a page's updates: JSON {"email": ...} from the
+    web page, or a plain form post from the page served on a custom domain.
+    The answer is the same whether or not the address was already there."""
+    form = "application/json" not in request.headers.get("content-type", "")
+    try:
+        raw = (await request.form()).get("email") if form else (await request.json()).get("email")
+        email = str(_EMAIL.validate_python(str(raw or "").strip()))
+    except Exception:
+        if form:
+            return simple_page(
+                "Not an email address",
+                "<h1>That isn't an email address</h1><p>Go back and check it.</p>",
+                status_code=422,
+                footer="Status updates, sent by Sentinel.",
+            )
+        raise HTTPException(status_code=422, detail="Enter a valid email address") from None
+    await ratelimit.hit("status-sub", ratelimit.client_ip(request), 10, 3600)
+    await ratelimit.hit("status-sub-email", email.lower(), 3, 86400)
+    async with ServiceSession() as db, db.begin():
+        page = await db.scalar(
+            select(StatusPage).where(
+                StatusPage.slug == slug, StatusPage.published, StatusPage.allow_subscriptions
+            )
+        )
+        if page is None:
+            raise HTTPException(status_code=404, detail="This page doesn't take subscriptions")
+        title = page.title
+        await subscriptions.subscribe(db, page, email)
+    if form:
+        return simple_page(
+            "Check your inbox",
+            f'<span class="done">Almost there</span><h1>Confirm your email</h1><p>{SUBSCRIBED}</p>',
+            footer=_sub_footer(title),
+        )
+    return JSONResponse({"detail": SUBSCRIBED}, status_code=202)
+
+
+SUB_INVALID = (
+    "Link not valid",
+    "<h1>This link isn't valid</h1><p>The subscription may already have been removed.</p>",
+)
+
+
+@public.get("/public/subscriptions/{token}", include_in_schema=False)
+async def subscription_page(token: str, action: str | None = None) -> HTMLResponse:
+    """Shows a button; only POST changes anything, so mail scanners that
+    fetch links don't confirm or unsubscribe anyone."""
+    async with ServiceSession() as db:
+        found = await subscriptions.find(db, token)
+    if found is None:
+        return simple_page(*SUB_INVALID, status_code=404, footer="Sent by Sentinel.")
+    row, page = found
+    t = html.escape(page.title)
+    unsub = (
+        '<form method="post" action="?action=unsubscribe">'
+        '<button class="light" type="submit">Unsubscribe</button></form>'
+    )
+    if action == "unsubscribe":
+        body = (
+            f"<h1>Unsubscribe from {t}?</h1><p>You won't get its status updates any more.</p>"
+            '<div class="actions"><form method="post" action="?action=unsubscribe">'
+            '<button type="submit">Unsubscribe</button></form></div>'
+        )
+    elif row.confirmed_at is None:
+        body = (
+            f"<h1>Subscribe to {t}?</h1><p>Confirm to get its status updates at "
+            f"{html.escape(row.email)}.</p>"
+            '<div class="actions"><form method="post" action="?action=confirm">'
+            f'<button type="submit">Confirm subscription</button></form>{unsub}</div>'
+        )
+    else:
+        body = (
+            f'<span class="done">Subscribed</span><h1>{t}</h1><p>Updates go to '
+            f'{html.escape(row.email)}.</p><div class="actions">{unsub}</div>'
+        )
+    return simple_page(page.title, body, footer=_sub_footer(page.title))
+
+
+@public.post("/public/subscriptions/{token}", include_in_schema=False)
+async def subscription_action(token: str, action: str = "confirm") -> HTMLResponse:
+    async with ServiceSession() as db, db.begin():
+        found = await subscriptions.find(db, token)
+        if found is None:
+            return simple_page(*SUB_INVALID, status_code=404, footer="Sent by Sentinel.")
+        row, page = found
+        title = page.title
+        url = subscriptions.page_url(page)
+        if action == "unsubscribe":
+            await subscriptions.unsubscribe(db, row)
+            body = (
+                f'<span class="done">Unsubscribed</span><h1>{html.escape(title)}</h1>'
+                "<p>You won't get its status updates any more.</p>"
+            )
+        else:
+            await subscriptions.confirm(db, row)
+            body = (
+                f'<span class="done">Subscribed</span><h1>{html.escape(title)}</h1>'
+                "<p>You'll get an email when its status is updated.</p>"
+            )
+    body += (
+        f'<div class="actions"><a href="{html.escape(url, quote=True)}" '
+        'style="color:inherit">Open the status page</a></div>'
+    )
+    return simple_page(title, body, footer=_sub_footer(title))
 
 
 # --- The page on the owner's own domain -----------------------------------

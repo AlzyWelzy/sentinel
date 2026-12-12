@@ -102,7 +102,13 @@ def _logo() -> str:
     return f'<img src="{src}" alt="">'
 
 
-def _page(title: str, body: str, status_code: int = 200) -> HTMLResponse:
+def simple_page(
+    title: str,
+    body: str,
+    status_code: int = 200,
+    footer: str = "From a Sentinel alert email. Open the dashboard to see the whole incident.",
+) -> HTMLResponse:
+    """A small page in the app's look, for links in emails."""
     return HTMLResponse(
         status_code=status_code,
         headers={
@@ -115,7 +121,7 @@ def _page(title: str, body: str, status_code: int = 200) -> HTMLResponse:
 <meta name="robots" content="noindex"><title>{html.escape(title)} · Sentinel</title>
 <style>{STYLE}</style></head><body><main>
 <div class="brand">{_logo()}Sentinel</div><div class="card">{body}</div>
-<footer>From a Sentinel alert email. Open the dashboard to see the whole incident.</footer>
+<footer>{html.escape(footer)}</footer>
 </main></body></html>""",
     )
 
@@ -139,19 +145,19 @@ async def show(
 ) -> HTMLResponse:
     incident = await _load(token, db)
     if incident is None:
-        return _page(*INVALID, status_code=404)
+        return simple_page(*INVALID, status_code=404)
     summary = html.escape(incident.summary)
     if incident.status != "open":
-        return _page("Resolved", f"<h1>{summary}</h1><p>This alert has already resolved.</p>")
+        return simple_page("Resolved", f"<h1>{summary}</h1><p>This alert has already resolved.</p>")
     snoozed = incident.snoozed_until and incident.snoozed_until > datetime.now(UTC)
     note = f" Snoozed until {incident.snoozed_until:%Y-%m-%d %H:%M} UTC." if snoozed else ""
     if incident.acknowledged_at is not None:
         who = html.escape(incident.acknowledged_by or "someone")
-        return _page(
+        return simple_page(
             "Acknowledged",
             f"<h1>{summary}</h1><p>Already acknowledged by {who}.{note}</p>{_buttons(True)}",
         )
-    return _page(
+    return simple_page(
         "Acknowledge alert",
         f"<h1>{summary}</h1><p>Opened {incident.opened_at:%Y-%m-%d %H:%M} UTC on "
         f"{html.escape(incident.hostname)}. Acknowledging stops further escalation; snoozing "
@@ -168,13 +174,13 @@ async def acknowledge(
 ) -> HTMLResponse:
     incident = await _load(token, db)
     if incident is None:
-        return _page(*INVALID, status_code=404)
+        return simple_page(*INVALID, status_code=404)
     summary = html.escape(incident.summary)
     if incident.status != "open":
-        return _page("Resolved", f"<h1>{summary}</h1><p>This alert has already resolved.</p>")
+        return simple_page("Resolved", f"<h1>{summary}</h1><p>This alert has already resolved.</p>")
     if snooze is not None:
         if snooze not in SNOOZES:
-            return _page(*INVALID, status_code=404)
+            return simple_page(*INVALID, status_code=404)
         minutes, label = SNOOZES[snooze]
         incident.snoozed_until = datetime.now(UTC) + timedelta(minutes=minutes)
         incident.snoozed_by = ACTOR
@@ -198,7 +204,7 @@ async def acknowledge(
             target_id=str(incident.id),
             request=request,
         )
-        return _page(
+        return simple_page(
             "Snoozed",
             f'<span class="done">Snoozed</span><h1>{summary}</h1><p>Snoozed {label}: '
             "no escalations or reminders until "
@@ -226,7 +232,7 @@ async def acknowledge(
             target_id=str(incident.id),
             request=request,
         )
-    return _page(
+    return simple_page(
         "Acknowledged",
         f'<span class="done">Acknowledged</span><h1>{summary}</h1>'
         "<p>No further escalation will be sent.</p>",

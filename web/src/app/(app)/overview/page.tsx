@@ -94,7 +94,14 @@ export default function OverviewPage() {
       <PageHeader
         title={me.data ? orgName(me.data) : "Overview"}
         subtitle={`${servers.length} ${servers.length === 1 ? "server" : "servers"} · updated every 30 seconds`}
-        actions={<LinkButton href="/welcome">Add server</LinkButton>}
+        actions={
+          <>
+            <LinkButton href="/now" variant="ghost">
+              At a glance
+            </LinkButton>
+            <LinkButton href="/welcome">Add server</LinkButton>
+          </>
+        }
       />
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
         {ORDER.map((k) => (

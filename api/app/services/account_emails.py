@@ -44,7 +44,8 @@ def render(heading: str, paragraphs: list[str], button: tuple[str, str] | None) 
     return "\n".join(lines), page
 
 
-async def _queue(db: AsyncSession, to: str, kind: str, subject: str, txt: str, htm: str) -> None:
+async def queue(db: AsyncSession, to: str, kind: str, subject: str, txt: str, htm: str) -> None:
+    """Queue one email for the alerter to send (service-role session)."""
     await db.execute(
         text(
             "INSERT INTO account_emails (to_address, kind, payload) "
@@ -69,7 +70,7 @@ async def verify_email(db: AsyncSession, to: str, name: str | None, token: str) 
         ],
         ("Confirm email", _link("/verify", token)),
     )
-    await _queue(db, to, "verify_email", f"Confirm your {PRODUCT} email", txt, htm)
+    await queue(db, to, "verify_email", f"Confirm your {PRODUCT} email", txt, htm)
 
 
 async def already_registered(db: AsyncSession, to: str, name: str | None) -> None:
@@ -82,7 +83,7 @@ async def already_registered(db: AsyncSession, to: str, name: str | None) -> Non
         ],
         ("Sign in", f"{settings.PUBLIC_APP_URL.rstrip('/')}/login"),
     )
-    await _queue(db, to, "verify_email", f"Your {PRODUCT} account", txt, htm)
+    await queue(db, to, "verify_email", f"Your {PRODUCT} account", txt, htm)
 
 
 async def reset_password(db: AsyncSession, to: str, name: str | None, token: str) -> None:
@@ -95,7 +96,7 @@ async def reset_password(db: AsyncSession, to: str, name: str | None, token: str
         ],
         ("Choose a new password", _link("/reset", token)),
     )
-    await _queue(db, to, "reset_password", f"Reset your {PRODUCT} password", txt, htm)
+    await queue(db, to, "reset_password", f"Reset your {PRODUCT} password", txt, htm)
 
 
 async def password_changed(db: AsyncSession, to: str, name: str | None) -> None:
@@ -108,7 +109,7 @@ async def password_changed(db: AsyncSession, to: str, name: str | None) -> None:
         ],
         ("Reset password", f"{settings.PUBLIC_APP_URL.rstrip('/')}/forgot"),
     )
-    await _queue(db, to, "password_changed", f"Your {PRODUCT} password was changed", txt, htm)
+    await queue(db, to, "password_changed", f"Your {PRODUCT} password was changed", txt, htm)
 
 
 async def invitation(
@@ -123,4 +124,4 @@ async def invitation(
         ],
         ("Accept invitation", _link("/invite", token)),
     )
-    await _queue(db, to, "invitation", f"{inviter} invited you to {org}", txt, htm)
+    await queue(db, to, "invitation", f"{inviter} invited you to {org}", txt, htm)

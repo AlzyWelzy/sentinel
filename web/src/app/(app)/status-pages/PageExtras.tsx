@@ -127,7 +127,7 @@ export function PageExtras({ page, editable }: { page: Page; editable: boolean }
       </div>
       <div className="space-y-3">
         <p className="text-sm font-medium">Badge</p>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid gap-2 sm:grid-cols-3">
           <Select value={item} onChange={(e) => setItem(e.target.value)} aria-label="Badge for">
             <option value="">Whole page</option>
             {page.items.map((i) => (
