@@ -10,11 +10,12 @@
 #
 # Migrations run as a one-off job before the services start (DEPLOYMENT.md).
 # Public traffic arrives through a Cloudflare Tunnel (cloudflared, outbound
-# only: the server publishes no ports) and goes to Caddy, which routes
+# only: the server publishes no ports), or straight at Caddy on 80/443 with
+# stack.direct.yml as stack.override.yml. Caddy routes
 # APP_HOST (the web app, and the API under /api), INGEST_HOST (agents),
 # DOWNLOAD_HOST (installers and binaries) and customers' status page
-# domains. Cloudflare terminates TLS. Without a tunnel, set
-# CADDYFILE=Caddyfile and publish 80/443 on Caddy instead (DEPLOYMENT.md).
+# domains. Behind the tunnel Cloudflare terminates TLS; without it Caddy
+# gets its own certificates (CADDYFILE=Caddyfile, DEPLOYMENT.md).
 
 x-pg-app-url: &app_db postgresql+asyncpg://sentinel_app:${SENTINEL_APP_PASSWORD:?}@postgres:5432/sentinel
 x-pg-service-url: &service_db_py postgresql+asyncpg://sentinel_service:${SENTINEL_SERVICE_PASSWORD:?}@postgres:5432/sentinel
@@ -53,7 +54,7 @@ services:
     image: cloudflare/cloudflared:2025.11.1
     command: ["tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:2000", "run"]
     environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?}
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
     networks: [edge]
     deploy:
       <<: *rolling
@@ -114,11 +115,6 @@ services:
       PROBE_ACCOUNT_IDS: ${PROBE_ACCOUNT_IDS:-}
       RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
-      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
-      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
-      RAZORPAY_PLAN_PRO: ${RAZORPAY_PLAN_PRO:-}
-      RAZORPAY_PLAN_BUSINESS: ${RAZORPAY_PLAN_BUSINESS:-}
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       ACK_SIGNING_SECRET: ${ACK_SIGNING_SECRET:-}
       CF_API_TOKEN: ${CF_API_TOKEN:-}
@@ -147,8 +143,6 @@ services:
       AGENT_VERSION: ${AGENT_VERSION:?}
       CREDENTIALS_KEY: ${CREDENTIALS_KEY:?}
       CLICKHOUSE_URL: http://clickhouse:8123
-      # Any value turns on the plans' server limit at registration.
-      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
       CLICKHOUSE_USER: sentinel
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?}
     networks: [edge, backend]
@@ -218,6 +212,11 @@ services:
     environment:
       API_INTERNAL_URL: http://api:8000
       PUBLIC_APP_URL: https://${APP_HOST}
+      PUBLIC_INGEST_URL: https://${INGEST_HOST}
+      PUBLIC_DOWNLOAD_URL: https://${DOWNLOAD_HOST}
+      OPERATOR_NAME: ${OPERATOR_NAME:-}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      SOURCE_URL: ${SOURCE_URL:-https://github.com/AlzyWelzy/sentinel}
     networks: [edge, backend]
     deploy:
       <<: *rolling

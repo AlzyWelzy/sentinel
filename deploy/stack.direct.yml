@@ -1,0 +1,24 @@
+# Serve Sentinel straight from this server, without a Cloudflare Tunnel:
+# Caddy listens on 80 and 443 and gets its own certificates.
+#
+#   cp stack.direct.yml stack.override.yml
+#   echo CADDYFILE=Caddyfile >> prod.env
+#
+# autoupdate.sh (and DEPLOYMENT.md's deploy command) add stack.override.yml
+# after stack.yml, and releases never replace it, so local changes like
+# this one survive updates.
+services:
+  caddy:
+    ports:
+      # host mode keeps the visitor's real address (the routing mesh would
+      # replace it with an internal one)
+      - { target: 80, published: 80, protocol: tcp, mode: host }
+      - { target: 443, published: 443, protocol: tcp, mode: host }
+      - { target: 443, published: 443, protocol: udp, mode: host }
+    deploy:
+      # a port in host mode can't be held by two tasks at once
+      update_config: { order: stop-first }
+
+  cloudflared:
+    deploy:
+      replicas: 0

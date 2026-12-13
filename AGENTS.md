@@ -2,7 +2,15 @@
 
 Instructions for anyone working on this repository, human or AI agent (Claude Code, Codex, Cursor, Copilot, Gemini and others). This file is the single source: `CLAUDE.md` and `GEMINI.md` only point here. Keep it tool-neutral, and update it when the state of the project changes.
 
-Sentinel (this repo, formerly "Pulsegrid Beyond") is a multi-tenant monitoring product for servers and uptime, owned by its author, at **sentinel.rajpoot.app**.
+Sentinel (this repo, formerly "Pulsegrid Beyond") is free, open-source, multi-tenant monitoring for servers, websites and network gear, licensed under the GNU AGPL v3 (`AGPL-3.0-only`, see `LICENSE`). Anyone can self-host it (`DEPLOYMENT.md`); a free hosted instance runs at **sentinel.rajpoot.app**.
+
+## Open source
+
+- **Free, always:** Sentinel has no plans, prices, paid features or plan limits, and won't get them (billing was removed in 0.14.0, migration 0044). Don't add features that only work with a paid service of ours. Limits exist only to protect a server (rate limits, size caps), never to sell an upgrade.
+- **Licence:** contributions come in under `AGPL-3.0-only` (`CONTRIBUTING.md`). Only add dependencies with AGPL-compatible licences (MIT, BSD, Apache-2.0, MPL-2.0, ISC, LGPL, GPL-3.0, AGPL-3.0). Code adapted from elsewhere keeps its notice.
+- **Source link:** the AGPL asks that people using a modified copy over the network can get its source. Public pages link to `SOURCE_URL` (default this repo, `web/src/lib/instance.ts`); keep that link.
+- **Any installation:** nothing in code may assume the hosted instance. Hostnames, contact and operator come from settings (`PUBLIC_APP_URL`, `PUBLIC_INGEST_URL`, `PUBLIC_DOWNLOAD_URL`, `CONTACT_EMAIL`, `OPERATOR_NAME`); docs write `example.com`. The hosted instance's own setup lives with its operator, not in the repo.
+- **Community:** `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), issue and PR templates in `.github/`, Discussions for questions, and private vulnerability reports (`SECURITY.md`).
 
 ## Sentinel stands on its own
 
@@ -10,10 +18,10 @@ Sentinel is its own project. It does not rely on any other project, and work her
 
 - **History:** it started from a copy of an earlier monitoring codebase (Pulsegrid) at release v0.8.27 (`565b89f`, agent 0.8.11). That's history only: that product, the console it served and its services are not upstreams, dependencies or deploy targets.
 - **No syncing:** don't pull from, push to, or sync with the Pulsegrid repositories. Changes start here. Anything borrowed from elsewhere is re-implemented here deliberately.
-- **Own infrastructure:** use only Sentinel's own accounts, registry (`ghcr.io/alzywelzy/sentinel-*`), domain, servers, secrets and email provider. Never use another organisation's resources.
+- **Own infrastructure:** releases publish to `ghcr.io/alzywelzy/sentinel-*` from this repo's own workflows. Never use another organisation's accounts, servers or secrets.
 - **The repo** is `AlzyWelzy/sentinel` on GitHub (renamed from `pulsegrid-beyond` on 2026-11-20, history anonymised) and public; the Go module path matches it.
 
-`README.md` has the feature list, `ROADMAP.md` what to build next and what waits for a key, `docs/policies.md` the operating policies, `ARCHITECTURE.md` the components, data flow and delivery guarantees, `SECURITY.md` accounts, tenancy and the threat model, `DEPLOYMENT.md` the single-VPS setup, backups and restores. `DESIGN.md` is the visual system for `web/` (calm and precise: neutral surfaces, Inter in sentence case, colour only for status); follow it for any UI change. This file holds what they don't: how work is done here, where things stand, and what was learned running the inherited code on a real fleet of about 80 servers.
+`README.md` has the feature list, `CONTRIBUTING.md` how to contribute, `ROADMAP.md` what to build next and what waits for a key, `docs/policies.md` the operating policies, `ARCHITECTURE.md` the components, data flow and delivery guarantees, `SECURITY.md` accounts, tenancy and the threat model, `DEPLOYMENT.md` the single-VPS setup, backups and restores. `DESIGN.md` is the visual system for `web/` (calm and precise: neutral surfaces, Inter in sentence case, colour only for status); follow it for any UI change. This file holds what they don't: how work is done here, where things stand, and what was learned running the inherited code on a real fleet of about 80 servers.
 
 ## Ground rules
 
@@ -29,7 +37,7 @@ Sentinel is its own project. It does not rely on any other project, and work her
 ## Names that stay short
 
 - Token prefixes `pg_` (install keys), `pgh_` (host tokens), `pgt_` (API tokens), the `pg_refresh` cookie and `pg.*` browser storage keys are inherited and kept: they're opaque, and changing them buys nothing.
-- The dev compose project is `beyond-dev` (host ports offset by 10: Postgres 5442, Redis 6389, VictoriaMetrics 8438/8439, VictoriaLogs 9438, Tempo 3210/4329, Mailpit 8035 and SMTP 1035, API 8010, ingest 8090). It must never share a name with the company Pulsegrid checkout's `pulsegrid-dev`.
+- The dev compose project is `beyond-dev` (host ports offset by 10: Postgres 5442, Redis 6389, VictoriaMetrics 8438/8439, VictoriaLogs 9438, Tempo 3210/4329, Mailpit 8035 and SMTP 1035, API 8010, ingest 8090). It must never share a name with another compose project on the same machine (volumes are named after the project).
 
 ## How releases work
 
@@ -104,15 +112,15 @@ The v0.8.27 alerter changes were verified on a demo fleet. Three servers were st
 
 ## Roadmap: a fully standalone app
 
-Each phase ends with something that runs. **Done means:** a stranger can open sentinel.rajpoot.app, sign up, install the agent, get an alert email from Sentinel's own domain, and manage everything in Sentinel's own UI, with no other company's service running anywhere. On the dev stack that works end to end; production needs the server, DNS and accounts below.
+Each phase ends with something that runs. **Done means:** a stranger can open a Sentinel instance, sign up, install the agent, get an alert email from Sentinel's own domain, and manage everything in Sentinel's own UI, with no other company's service running anywhere. It works end to end on the dev stack and on the hosted instance.
 
 ### Phase 1: Own infrastructure
 
 - [x] Images at `ghcr.io/alzywelzy/sentinel-*` (workflows, stack, autoupdate, agent image); Go module at the repo's own path.
-- [x] Product name and domain: Sentinel, `sentinel.rajpoot.app` (`APP_HOST`), `sentinel-ingest.rajpoot.app` and `sentinel-get.rajpoot.app` (one level deep: Cloudflare's free certificate covers only `*.rajpoot.app`). Links come from `PUBLIC_APP_URL`; installers from `PUBLIC_DOWNLOAD_URL`.
+- [x] Product name Sentinel; three hostnames per installation: `APP_HOST` (app and `/api`), `INGEST_HOST`, `DOWNLOAD_HOST`. Links come from `PUBLIC_APP_URL`; installers from `PUBLIC_DOWNLOAD_URL`.
 - [x] Console stack, console env, sentinel gateway and Kuma files deleted; console keys removed from every env example.
 - [x] Ingest: 413 instead of a data-losing 400, per-token rate limits, timestamp window; VictoriaMetrics dedup; atomic spool writes (agent 0.9.0).
-- [x] **Owner's accounts (live 2026-11-21, v0.10.0):** GCP VM `sentinel-prod` (asia-south1-a, e2-custom-8-16384, 200 GB, `/srv/sentinel`, Swarm), no open web ports: a Cloudflare Tunnel (`cloudflared` in the stack) carries every hostname; Resend SMTP; superadmin `admin@rajpoot.app`; crons in `/etc/cron.d/sentinel` (autoupdate every 15 min, ClickHouse and VictoriaMetrics backups nightly). Still open: Turnstile and VAPID keys, and a Cloudflare token allowed to edit SSL for customers' own status page domains (`CF_API_TOKEN`). GitHub Actions publishes with `GITHUB_TOKEN`.
+- [x] **A hosted instance (live 2026-11-21, v0.10.0):** one VM with Docker Swarm, a Cloudflare Tunnel in front (no open web ports), SMTP through a provider, autoupdate every 15 minutes and nightly backups copied off the host. Self-hosters can use Caddy's own certificates instead (`deploy/stack.direct.yml`). GitHub Actions publishes with `GITHUB_TOKEN`.
 
 ### Phase 2: Own accounts and login
 
@@ -149,7 +157,7 @@ Each phase ends with something that runs. **Done means:** a stranger can open se
 - [x] On-call rotations and overrides, escalation steps, rule edit, 7-day preview and test alerts, quiet hours and minimum severity per contact, incident snooze and the delivery list, server tags, dependencies, notes and allowed actions, insights (noisy rules, sizing, SLOs).
 - [x] Public site in `web/`: landing page at `/` (the dashboard is `/overview`), terms, privacy, and a setup and troubleshooting guide (`/help`), all rendered on the server.
 - [x] Incident merge, saved views (servers and logs), and a fleet wall with a full-screen TV mode.
-- [x] Pricing and billing: plans and Razorpay subscriptions (Settings → Billing), off until the Razorpay keys are set; see Phase 7.
+- [x] No pricing or billing: Sentinel is free and open source (plans and Razorpay were built, then removed in 0.14.0).
 - [x] Served on one origin: Caddy sends `/api/*` to the API and everything else to `web`.
 
 ### Phase 6: Polish and operations
@@ -182,9 +190,9 @@ Each phase ends with something that runs. **Done means:** a stranger can open se
 - [x] Real-browser checks (agent 0.12.0, `agent/checks/browser.go`, chromedp): steps (goto, click, type with `{{username}}`/`{{password}}`, wait, expect_text, expect_no_text, sleep), status, keyword, load time, script errors and failed requests as limits and metrics, a JPEG of the failing page (`pg:checkshot:<id>`, `GET /v1/checks/{id}/screenshot`). On probes all browser traffic goes through a loopback proxy using the public-address guard; remote browsers (`browser_ws`) only on customers' servers. One browser at a time per agent. Probe image: `sentinel-agent-browser` (Dockerfile `BROWSER=1`). Live: `e2e/api/browser_live.py`.
 - [x] Device insight (`GET /v1/network/devices/{id}/insight`, the device page's Insight card): availability, busiest and peak ports, errors, state changes, a 7×24 hourly traffic heatmap (UTC, the current hour included).
 - [x] Kuma notifiers: Microsoft 365 (Graph, OAuth client credentials in the catalog's `oauth`), Apprise API, Nostr (NIP-04 DMs, `alerter/nostr.go`); 103 providers.
-- [x] Plans (`proto/plans.json`, shared with ingest; a test keeps the copies equal): limits on servers, checks, status pages, members, IPDR and history (`metrics_days`, `logs_days`: `billing.history_start` clamps chart and search ranges, 402 past the plan) only while Razorpay keys are set; organisations from before billing are `grandfathered`. Razorpay subscriptions, signed webhook (`billing_events` dedupes), superadmin `PUT /admin/v1/tenants/{id}/plan`. Migration 0041.
+- [x] ~~Plans and Razorpay billing~~ (0.12, migration 0041): removed in 0.14.0 when Sentinel went open source; migration 0044 drops `billing_events` and the tenant plan columns. Nothing is limited by plan.
 - [x] Resend bounce/complaint webhook (Svix signature) marks contacts undeliverable; AI incident summaries (Claude, `services/ai_summary.py`, off without `ANTHROPIC_API_KEY`); dependency suggestions in Insights; installable PWA (`public/sw.js`, push with Acknowledge); Chrome Recorder import for browser checks (`web/src/lib/recorder.ts`, `npm test`); access reviews (migration 0042, `sentinel_members_with_2fa()`); `docs/policies.md`.
-- [x] Probes: VMs probe-eu/us/sg (Container-Optimized OS, cloud-init runs `sentinel-agent-browser:latest`) in the "Sentinel probes" organisation (`PROBE_ACCOUNT_IDS`); the project's org policy allows external IPs only for listed VMs (`compute.vmExternalIpAccess`), so add new VMs there first.
+- [x] Probes: uptime checks run from probe agents in several regions (any machine running `sentinel-agent-browser`, for example Container-Optimized OS with cloud-init), in one organisation listed in `PROBE_ACCOUNT_IDS`; a check alerts when two regions agree.
 - [x] Terraform provider releases from `terraform-v*` tags (`.github/workflows/terraform-provider.yml`); keeps only configured params in state.
 - [x] One email layout (`services/email_layout.py`, the alerter's copy in Go) for alerts, grouped outages, account emails, digests, reports and status page emails, light and dark.
 - [x] Status page updates posted from the app (Status pages → Manage) and email subscriptions (migration 0043, `services/subscriptions.py`): double opt-in, HMAC-signed links (no stored token; `AUTH_SECRET` or `AUTH_SECRET_PREVIOUS`), POST-only confirm and unsubscribe so link scanners can't act, rate limits per IP and address, 5,000 per page. An update with `notify` sets `notify_at`; the jobs service mails confirmed subscribers. Also on pages served from customers' own domains.
@@ -201,24 +209,25 @@ Each phase ends with something that runs. **Done means:** a stranger can open se
 - Backups: a real dump restores (`restore-check.sh`), a truncated one is caught, and the nightly loop runs both; `vm-backup.sh` brings back a series deleted after the backup.
 - The end-to-end scripts live in `e2e/` (`make e2e` runs the journey, extras and access matrix; it clears `pg:rl:*` and the journey's `superadmin@example.com` first). Don't run the API tests at the same time: they sign up accounts from the same address and trip the hourly sign-up limit.
 - Network, live (0.10.0): a real agent polled simulated Arista and FortiGate devices (snmpsim serving `netmon/testdata/walks`), a fake Proxmox API over HTTPS, and a discovery scan; the network UI passes in a browser (including cancelling a scan); the access matrix covers the network endpoints. Simulator data must be sorted by OID, one record a line: `e2e/api/snmpsim_data.py` prepares it from the recordings.
-- Traps, live (`e2e/api/traps_live.py`): a real agent on SENTINEL_TRAP_PORT=11162 receives net-snmp `snmptrap` traps; VPN down opens an incident naming the tunnel, a wrong community is dropped, a 20-trap flood is one row, VPN up resolves it. Real FortiGates send traps to Beacon's production receiver on notify's UDP 162: never take that port; real-device traps weren't tried.
+- Traps, live (`e2e/api/traps_live.py`): a real agent on SENTINEL_TRAP_PORT=11162 receives net-snmp `snmptrap` traps; VPN down opens an incident naming the tunnel, a wrong community is dropped, a 20-trap flood is one row, VPN up resolves it. Real-device traps weren't tried.
 - Network, real gear (2026-11-20, a temporary unprivileged poller reaching a dev stack through an SSH tunnel, removed afterwards): a FortiGate and two Arista EOS switches identified, 280 interfaces with rates (both ends of a 40G link agree), LLDP resolved between the switches both ways, and a server NIC's MAC matched to its ToR port with the server's upstream set automatically. Proxmox wasn't tried on real gear.
 
-### Verified live (production, 2026-11-21, v0.10.2)
+### Verified live (the hosted instance, 2026-11-21, v0.10.2)
 
-- Through the tunnel: app pages, API, `sentinel-ingest`, `sentinel-get` (installers and agent binaries), http→https redirect (Caddy), the visitor's own IP recorded.
-- A sign-up email, a not-reporting alert and its recovery sent through Resend on the first attempt (to `delivered@resend.dev`, Resend's test inbox; its "Live test" organisation monitors `sentinel-prod` itself).
-- `install.sh` from `sentinel-get` on `sentinel-prod`; a public status page and badge; ClickHouse tables; backups made, restored as a check and copied to Cloud Storage; autoupdate deploying releases on its own.
+- Through the tunnel: app pages, API, ingest, downloads (installers and agent binaries), http→https redirect (Caddy), the visitor's own IP recorded.
+- A sign-up email, a not-reporting alert and its recovery delivered by the SMTP provider on the first attempt (to the provider's test inbox).
+- `install.sh` from the download host on the server itself; a public status page and badge; ClickHouse tables; backups made, restored as a check and copied off the host; autoupdate deploying releases on its own.
 
 ### Not verified here
 
-- Turnstile in a real browser sign-up, Web Push to a real browser, delivery to outside mailboxes other than Resend's test inbox, customers' own status page domains (needs `CF_API_TOKEN`).
+- Turnstile in a real browser sign-up, Web Push to a real browser, delivery to outside mailboxes other than the provider's test inbox, customers' own status page domains (needs `CF_API_TOKEN`).
 - The installers on BSD and Windows run in CI (`installers` workflow, against `deploy/testing/installer-stub`), not on customer-like machines with real services for autoconfig to find.
 
 ## Lessons from building it
 
 - **A write that fails at flush can look like success:** the audit savepoint used to flush the request's own changes inside it and swallow the error (200, nothing saved). `record_safely` flushes first now; when adding a `tenants` column the API writes, grant `UPDATE (column)` to `sentinel_app` (that table has column-level grants). Tests should read a setting back, not trust the response.
 
+- **Drop columns one release after the code stops using them:** autoupdate migrates before it deploys, and rolls back to the previous images on failure, so the running and the previous version must both work on the new schema. Billing's code went in 0.14.0 and its columns in 0.14.1.
 - **A service that starts importing another package needs its Dockerfile to COPY it:** the alerter's build broke when it first imported `proto`. In dev, `docker compose build` the `migrate` image too, or a new migration isn't found and nothing restarts.
 - **Keep test scripts in the repo.** The browser journey once lived in a scratch folder and was lost when it was cleaned up.
 - **The disk fills during image builds** and Docker Desktop then stops answering; `docker builder prune -af` and the Go/npm caches free several GB.
@@ -228,7 +237,7 @@ Each phase ends with something that runs. **Done means:** a stranger can open se
 - **Fixtures from real devices** (`netmon/testdata/walks`) are anonymised with `netmon/testdata/anonymise.py` (names, serials, IPs, MACs, customer words). Run it over every new recording and read the remaining strings before committing: the repo is public.
 
 - **ghcr packages belong to the repository that first pushed them:** after the history rewrite the images still belonged to `sentinel-archive`, and releases failed with `permission_denied: read_package`. Deleting the old packages let the release recreate them (then they're made public).
-- **Cloudflare's free edge certificate is one level deep:** `ingest.sentinel.rajpoot.app` failed the TLS handshake; hostnames are `sentinel-<name>.rajpoot.app`.
+- **Cloudflare's free edge certificate is one level deep:** `ingest.sentinel.example.com` fails the TLS handshake; use `sentinel-<name>.example.com`.
 
 - **Polling sign-in from a script trips the per-IP login limit** (30 per 10 minutes) for everyone behind that address: use one API token (`pgt_`) for automation.
 - **`gcloud alpha`/`beta` components install interactively** and hang in scripts: call the REST API with `gcloud auth print-access-token` instead.

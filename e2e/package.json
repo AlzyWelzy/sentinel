@@ -1,6 +1,7 @@
 {
   "name": "sentinel-e2e",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "description": "End-to-end checks against the dev stack (make up, web on :3000).",
   "scripts": {

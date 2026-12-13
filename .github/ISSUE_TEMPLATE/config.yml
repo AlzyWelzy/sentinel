@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/AlzyWelzy/sentinel/discussions
+    about: Ask how to do something, or talk an idea through before opening an issue.
+  - name: Report a security problem
+    url: https://github.com/AlzyWelzy/sentinel/security/advisories/new
+    about: Report vulnerabilities privately. Only the maintainers can see them.

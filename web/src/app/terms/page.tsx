@@ -1,15 +1,30 @@
 import type { Metadata } from "next";
 
 import { Prose } from "@/components/site";
+import { instance } from "@/lib/instance";
 
 export const metadata: Metadata = { title: "Terms" };
 
-export default function Terms() {
+export default async function Terms() {
+  const site = await instance();
   return (
-    <Prose title="Terms of service" updated="2 November 2026">
+    <Prose title="Terms of service" updated="13 December 2026">
       <p>
-        These terms apply to your use of Sentinel at sentinel.rajpoot.app. By creating an account
-        you agree to them. Contact: <a href="mailto:ops@rajpoot.app">ops@rajpoot.app</a>.
+        These terms apply to your use of Sentinel at {site.appHost}, run by {site.operator}{" "}
+        (&quot;we&quot;). By creating an account you agree to them.
+        {site.contactEmail && (
+          <>
+            {" "}
+            Contact: <a href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a>.
+          </>
+        )}
+      </p>
+      <p>
+        Sentinel is free and open-source software under the{" "}
+        <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL v3</a>; its{" "}
+        <a href={site.sourceUrl}>source code</a> is public. Using this instance is free of charge,
+        and you can run your own copy instead. These terms cover the service here; the licence
+        covers the software.
       </p>
       <h2>Your account</h2>
       <ul>
@@ -27,7 +42,7 @@ export default function Terms() {
         <li>Only monitor servers and websites you own or are allowed to monitor.</li>
         <li>
           Don&apos;t use uptime checks or webhooks to attack, scan or overload anyone, and
-          don&apos;t try to reach other organisations&apos; data or get around limits.
+          don&apos;t try to reach other organisations&apos; data or get around rate limits.
         </li>
         <li>Don&apos;t send unlawful content, malware or spam through the service.</li>
       </ul>

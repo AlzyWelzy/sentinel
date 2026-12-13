@@ -40,7 +40,7 @@ from app.models import (
     StatusSubscriber,
 )
 from app.routes.ack import simple_page
-from app.services import badges, billing, cfsaas, checkresults, ratelimit, subscriptions
+from app.services import badges, cfsaas, checkresults, ratelimit, subscriptions
 from app.services.heartbeats import is_online, last_seen
 from app.services.metrics import MetricsUnavailable, query_instant, query_series
 from app.tenancy import Tenant, TenantContext
@@ -225,7 +225,6 @@ async def list_pages(t: Tenant) -> list[PageOut]:
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_page(body: PageIn, t: Tenant) -> PageOut:
-    await billing.require_room(t.db, t.tenant_id, "status_pages")
     count = len(
         list(await t.db.scalars(select(StatusPage.id).where(StatusPage.tenant_id == t.tenant_id)))
     )
@@ -803,6 +802,7 @@ font:inherit;font-size:14px;color:var(--ink);background:var(--panel);border:1px 
 .sub button{height:36px;padding:0 16px;font:inherit;font-size:14px;font-weight:500;color:var(--bg);
 background:var(--ink);border:0;border-radius:6px;cursor:pointer}
 footer{margin-top:48px;text-align:center;font-size:12px;color:var(--ink3)}
+footer a{color:inherit}
 @media (max-width:520px){.row{flex-direction:column;align-items:flex-start;gap:4px}}
 """
 
@@ -887,7 +887,8 @@ async def public_status_html(slug: str) -> HTMLResponse:
 <section class="box items">{"".join(rows)}</section>
 <h2>Recent incidents</h2><ul>{incidents}</ul>
 {f"<h2>Past updates</h2>{history}" if history else ""}{subscribe}
-<footer>Updated {page.updated_at:%d %b %Y %H:%M} UTC · Powered by Sentinel</footer></main></body></html>"""
+<footer>Updated {page.updated_at:%d %b %Y %H:%M} UTC · Powered by
+<a href="{e(settings.PUBLIC_APP_URL.rstrip("/"))}/source">Sentinel</a></footer></main></body></html>"""
     return HTMLResponse(body, headers={"Cache-Control": f"public, max-age={CACHE_SECONDS}"})
 
 

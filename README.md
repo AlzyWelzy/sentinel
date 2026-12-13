@@ -1,6 +1,7 @@
 # Sentinel
 
-Multi-tenant server, network and uptime monitoring, at
+Free and open-source server, network and uptime monitoring. Run it on your
+own server ([DEPLOYMENT.md](DEPLOYMENT.md)) or use the free hosted instance at
 [sentinel.rajpoot.app](https://sentinel.rajpoot.app). A small agent on each
 server pushes metrics every 30 seconds, runs checks (ports, URLs,
 certificates, DNS, files, log patterns) and plugins (MySQL, PostgreSQL,
@@ -15,7 +16,8 @@ vendor-specific health, and 95th-percentile bandwidth.
 
 People sign up at the web app, create an organisation, invite their team,
 install the agent with one command and manage everything there. Nothing
-outside this repository is needed to run it.
+outside this repository is needed to run it, and nothing is behind a paywall:
+there are no plans, limits or paid features.
 
 ```text
 browser ──https──▶ Caddy ─┬─ /      ──▶ web (Next.js)
@@ -37,10 +39,28 @@ agent ───https──▶ Caddy ──▶ ingest (Go) ──▶ VictoriaMetr
 | `e2e/` | Browser journey, network UI, live network/Proxmox/discovery runs, API access matrix (`make e2e`) | Playwright · Python |
 | `deploy/` | Dev compose, production Swarm stack, Caddy, backups | Docker |
 
-Read next: [ARCHITECTURE.md](ARCHITECTURE.md) (components, data flow,
-delivery guarantees), [SECURITY.md](SECURITY.md) (accounts, tenancy, threat
-model), [DEPLOYMENT.md](DEPLOYMENT.md) (one VPS, TLS, backups and restores),
-[CHANGELOG.md](CHANGELOG.md).
+Read next: [DEPLOYMENT.md](DEPLOYMENT.md) (run your own on one server: TLS,
+email, backups and restores), [ARCHITECTURE.md](ARCHITECTURE.md) (components,
+data flow, delivery guarantees), [SECURITY.md](SECURITY.md) (accounts,
+tenancy, threat model, reporting a vulnerability),
+[CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md).
+
+## Run your own
+
+You need one Linux server with Docker (4 vCPU, 8 GB RAM and 80 GB of disk
+watch a few hundred servers), a domain and an SMTP account:
+
+```sh
+git clone https://github.com/AlzyWelzy/sentinel.git /srv/sentinel-src
+mkdir -p /srv/sentinel && cp -R /srv/sentinel-src/deploy/. /srv/sentinel/
+cd /srv/sentinel && cp production.env.example prod.env   # fill it in
+cp stack.direct.yml stack.override.yml                   # Caddy on 80/443 with its own certificates
+```
+
+Then deploy and turn on automatic updates as
+[DEPLOYMENT.md](DEPLOYMENT.md) describes. Every feature works on your own
+installation; optional ones (captcha, Web Push, AI summaries, customers'
+status page domains) turn on when you add their keys.
 
 ## Accounts and organisations
 
@@ -389,9 +409,26 @@ After an API change, regenerate the typed client: `cd web && npm run api`
 
 ## Release
 
-Push a tag `vX.Y.Z` (confirm first: it publishes images that autoupdate).
+Maintainers push a tag `vX.Y.Z` (confirm first: it publishes images that
+installations update to).
 The `Release` workflow publishes
 `ghcr.io/alzywelzy/sentinel-{api,ingest,alerter,agent,web}:X.Y.Z` and
 attaches agent binaries with `.sha256` files to the GitHub release; the API
 image also serves them. A new `agent/VERSION` reaches the canary share of
 servers first; superadmins promote it (or the health gate rolls it back).
+
+## Contributing
+
+Bug reports, fixes, vendor profiles, notifiers and features are welcome.
+Start with [CONTRIBUTING.md](CONTRIBUTING.md); questions go to
+[Discussions](https://github.com/AlzyWelzy/sentinel/discussions), security
+problems to a [private report](https://github.com/AlzyWelzy/sentinel/security/advisories/new).
+Everyone follows the [code of conduct](CODE_OF_CONDUCT.md).
+
+## Licence
+
+Sentinel is free software: you can redistribute it and modify it under the
+terms of the [GNU Affero General Public License v3.0](LICENSE)
+(`AGPL-3.0-only`). If you run a modified version for other people over a
+network, offer them its source code (set `SOURCE_URL` and the app links to
+it). Copyright 2026 The Sentinel authors.

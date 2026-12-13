@@ -1,8 +1,26 @@
 # Security
 
 How Sentinel authenticates people and agents, keeps organisations apart,
-and what it defends against. Report a vulnerability privately to
-ops@rajpoot.app; please don't open a public issue.
+and what it defends against.
+
+## Reporting a vulnerability
+
+Please report security problems privately, not in a public issue:
+[open a private report](https://github.com/AlzyWelzy/sentinel/security/advisories/new)
+on GitHub (Security › Report a vulnerability). Only the maintainers can see
+it.
+
+- Include what's affected (component and version or commit), how to
+  reproduce it, and what an attacker gains.
+- You'll get an answer within a week. Fixes go into the next release, and
+  the advisory is published with credit to you unless you'd rather not be
+  named.
+- Test against your own installation, not other people's. Don't access,
+  change or delete data that isn't yours, and don't run denial-of-service
+  tests against a hosted instance.
+
+Supported versions: the latest release. Sentinel deploys continuously, so
+fixes aren't backported.
 
 ## Accounts
 

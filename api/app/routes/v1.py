@@ -26,7 +26,7 @@ from app.models import (
     NetworkLink,
 )
 from app.models import Tenant as TenantRow
-from app.services import billing, heartbeats, metrics
+from app.services import heartbeats, metrics
 from app.services.maintenance import in_maintenance
 from app.services.secrets import new_agent_key
 from app.tenancy import Tenant, TenantContext, actor_of
@@ -701,7 +701,6 @@ async def host_metrics(
     start = start or end - 3600
     if start >= end:
         raise HTTPException(status_code=422, detail="start must be before end")
-    start = await billing.history_start(t.db, t.tenant_id, "metrics", start, end)
     if (end - start) / step > 11000:
         raise HTTPException(status_code=422, detail="Too many points; increase step")
     try:

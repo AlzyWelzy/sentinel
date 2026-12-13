@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { Logo } from "@/components/icons";
 import { SiteAccountLink } from "@/components/site-account";
+import { instance } from "@/lib/instance";
 
 export function SiteHeader() {
   return (
@@ -32,27 +33,41 @@ export function SiteHeader() {
   );
 }
 
-export function SiteFooter() {
+export async function SiteFooter() {
+  const site = await instance();
   return (
     <footer className="border-t border-line">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-10 text-sm text-ink-3 sm:px-6">
         <div className="flex items-center gap-2.5">
           <Logo className="size-5" />
-          <span>© {new Date().getFullYear()} Sentinel</span>
+          <span>
+            Sentinel is free and open source under the{" "}
+            <a
+              href="https://www.gnu.org/licenses/agpl-3.0.html"
+              className="underline-offset-4 transition hover:text-ink hover:underline"
+            >
+              AGPL-3.0
+            </a>
+          </span>
         </div>
-        <nav className="flex gap-5">
+        <nav className="flex flex-wrap gap-x-5 gap-y-2">
           <Link href="/help" className="transition hover:text-ink">
             Guide
           </Link>
+          <a href={site.sourceUrl} className="transition hover:text-ink">
+            Source code
+          </a>
           <Link href="/privacy" className="transition hover:text-ink">
             Privacy
           </Link>
           <Link href="/terms" className="transition hover:text-ink">
             Terms
           </Link>
-          <a href="mailto:ops@rajpoot.app" className="transition hover:text-ink">
-            Contact
-          </a>
+          {site.contactEmail && (
+            <a href={`mailto:${site.contactEmail}`} className="transition hover:text-ink">
+              Contact
+            </a>
+          )}
         </nav>
       </div>
     </footer>

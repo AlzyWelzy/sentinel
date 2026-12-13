@@ -17,7 +17,7 @@ The job in both cases: know within minutes when a server, service, check or devi
 
 ## Product Purpose
 
-Sentinel is multi-tenant monitoring for servers, uptime and site networks at sentinel.rajpoot.app. One agent command per server; metrics every 30 s, checks, plugins, logs; rules open incidents with a timeline and notify verified contacts; status pages and PDF reports. Success: a stranger signs up, installs the agent, and gets a useful alert email from Sentinel's own domain, all in Sentinel's own UI.
+Sentinel is free, open-source (AGPL-3.0) multi-tenant monitoring for servers, uptime and site networks, self-hosted or on the free hosted instance at sentinel.rajpoot.app. One agent command per server; metrics every 30 s, checks, plugins, logs; rules open incidents with a timeline and notify verified contacts; status pages and PDF reports. Success: a stranger signs up (or deploys their own in an afternoon), installs the agent, and gets a useful alert email, all in Sentinel's own UI.
 
 ## Positioning
 
@@ -25,6 +25,7 @@ Sentinel is multi-tenant monitoring for servers, uptime and site networks at sen
 - Every alert says what failed (the plugin, the check, the full mount with space left).
 - The same agent polls the site's switches, firewalls and Proxmox over SNMP/API; LLDP topology makes servers depend on their switch automatically, so a dead switch is one alert.
 - Works without sudo on customer servers; Linux, BSD, Windows, Docker.
+- Free and open source: every feature, no plans or limits, self-hostable on one server.
 
 ## Operating Context
 
@@ -34,11 +35,11 @@ Operators live in the incident list, server detail and overview during the day, 
 
 - Next.js App Router, TypeScript strict, Tailwind v4, TanStack Query, uPlot, typed client from OpenAPI. Light and dark themes.
 - Every existing screen, flow and route stays (the 41-step browser journey, extras, network UI and access matrix in `e2e/` must keep passing).
-- Undecided: pricing and billing (nothing built; never show prices).
+- Free forever: no pricing, plans, upgrade prompts or limits sold as features (decided 2026-12-13; billing was removed).
 
 ## Brand Commitments
 
-- Name: Sentinel. Domain sentinel.rajpoot.app. Copy is plain, specific, behaviour-first (as in AGENTS.md and the help page).
+- Name: Sentinel. Hosted instance at sentinel.rajpoot.app; code and copy never assume it. Copy is plain, specific, behaviour-first (as in AGENTS.md and the help page).
 
 ## Evidence on Hand
 

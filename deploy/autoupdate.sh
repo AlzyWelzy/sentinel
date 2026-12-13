@@ -62,7 +62,10 @@ deploy() {
 	CADDY_CONFIG="$(sha256sum "caddy/${CADDYFILE:-Caddyfile.tunnel}" | cut -c1-8)"
 	CLICKHOUSE_CONFIG="$(sha256sum clickhouse/small.xml | cut -c1-8)"
 	export TEMPO_CONFIG BACKUP_SCRIPT RESTORE_CHECK CADDY_CONFIG CLICKHOUSE_CONFIG
-	docker stack deploy -q -c stack.yml --with-registry-auth sentinel >>autoupdate.log 2>&1
+	# stack.override.yml is the installation's own: releases never replace it.
+	set -- -c stack.yml
+	[ -f stack.override.yml ] && set -- "$@" -c stack.override.yml
+	docker stack deploy -q "$@" --with-registry-auth sentinel >>autoupdate.log 2>&1
 }
 settled() {
 	# every sentinel service at its desired replica count

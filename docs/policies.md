@@ -7,8 +7,12 @@ controls are in [SECURITY.md](../SECURITY.md); operations are in
 to prove it. It is a starting point for a SOC 2 or ISO 27001 programme, not
 a certification.
 
-Owner: the operator of sentinel.rajpoot.app. Reviewed: every 12 months,
-and whenever a control below changes.
+These are the policies of the free hosted instance. Anyone running their
+own Sentinel can adopt them as a template: replace the provider names in
+§1 and §6 with your own.
+
+Owner: the instance's operator. Reviewed: every 12 months, and whenever a
+control below changes.
 
 ## 1. Access control
 
@@ -17,7 +21,7 @@ and whenever a control below changes.
 | Customers' people get access only through membership of their organisation, with a role (owner, admin, member, read-only, investigator, auditor). | Settings → Organisation; `tenant_members` |
 | Every organisation reviews who has access at least every 90 days: people, roles, two-factor status and API tokens, then confirms. | Settings → Access review; `access.review` in the audit log |
 | Staff access to customer data is by superadmin only (listed in `SUPERADMIN_EMAILS`), read-only by default, time-limited and audited. | Superadmin panel → impersonations; audit log |
-| Production servers: SSH by key through Google Cloud only; no web ports open (Cloudflare Tunnel). Cloud and DNS accounts use two-factor. | GCP firewall rules; Cloudflare account |
+| Production servers: SSH by key only, through the cloud provider; no web ports open (Cloudflare Tunnel). Cloud and DNS accounts use two-factor. | Cloud firewall rules; Cloudflare account |
 | Secrets live in `/srv/sentinel/prod.env` (mode 600, root) and the owner's password manager, never in the repository or logs. | Repository history; CI secret scanning |
 | Leavers lose access the same day: their membership and tokens are removed, and shared secrets they knew are rotated. | Audit log |
 
@@ -46,7 +50,7 @@ and whenever a control below changes.
 5. **Learn.** A written review within 5 working days: timeline, cause, and
    the change that stops it happening again.
 
-Security reports: ops@rajpoot.app (see SECURITY.md).
+Security reports: privately through GitHub (see [SECURITY.md](../SECURITY.md#reporting-a-vulnerability)).
 
 ## 4. Backup and recovery
 
@@ -81,7 +85,6 @@ configuration, metrics or evidence lost.
 | Google Cloud (asia-south1, plus probes in europe-west1, us-central1, asia-southeast1) | Servers, disks, backups | Everything stored |
 | Cloudflare | DNS, TLS and the tunnel in front of the app | All web traffic, in transit |
 | Resend | Account and alert email | Recipients and message contents |
-| Razorpay | Subscriptions and payments, once billing is on | Billing contact and payment details (never stored by Sentinel) |
 | Anthropic | AI incident summaries, only where an organisation asks for one | The incident, its timeline and titles of similar incidents |
 | GitHub | Source, CI and container images | Source code only |
 
@@ -89,8 +92,8 @@ A new subprocessor is added to this list before it receives data.
 
 ## 7. Vulnerability management
 
-- Dependencies are pinned and updated with each release; CI builds from
-  the locked versions.
+- Dependencies are pinned; Dependabot proposes updates weekly and CI
+  builds from the locked versions.
 - Images are rebuilt on every release so base image fixes ship with it.
 - Reported vulnerabilities are acknowledged within 2 working days and fixed
   by severity: critical within 7 days, high within 30.

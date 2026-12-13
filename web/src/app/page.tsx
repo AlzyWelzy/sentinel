@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { Icon, type IconName } from "@/components/icons";
 import { SiteFooter, SiteHeader } from "@/components/site";
+import { instance } from "@/lib/instance";
 
 // The example fleet in the first viewport. Names and readings are made up;
 // the alert line is the exact form Sentinel's disk alerts take.
@@ -19,6 +20,21 @@ const FLEET: [string, string][] = [
 ];
 const FAILING = 6; // db-primary
 const REASON = "/var/lib/postgresql 94.6% used, 386.0 GB free";
+
+const OPEN: [string, string][] = [
+  [
+    "Use it here",
+    "Create an account and start monitoring. Everything is included, for as many servers as you have.",
+  ],
+  [
+    "Run your own",
+    "One server with Docker runs the whole thing: web app, API, alerting, metrics, logs and backups that are restored to prove they work.",
+  ],
+  [
+    "Change anything",
+    "Add a vendor profile, a notifier or a rule kind. Contributions are welcome, and improvements stay open for everyone.",
+  ],
+];
 
 const FEATURES: [IconName, string, string][] = [
   [
@@ -111,7 +127,8 @@ function ExampleFleet() {
   );
 }
 
-export default function Landing() {
+export default async function Landing() {
+  const site = await instance();
   return (
     <>
       <SiteHeader />
@@ -120,7 +137,7 @@ export default function Landing() {
           <div className="mx-auto max-w-3xl text-center">
             <p className="inline-flex items-center gap-2 rounded-full border border-line bg-panel px-3 py-1 text-xs text-ink-2">
               <span aria-hidden className="size-1.5 rounded-full bg-ok" />
-              Servers, websites and network gear in one place
+              Free and open source, for servers, websites and network gear
             </p>
             <h1 className="mt-6 text-4xl font-semibold tracking-tight text-balance text-ink sm:text-6xl">
               Know your servers are fine. Hear the moment they aren&apos;t.
@@ -135,21 +152,19 @@ export default function Landing() {
                 href="/signup"
                 className="inline-flex h-11 items-center gap-2 rounded-md bg-ink px-5 font-medium text-bg transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98]"
               >
-                Start free
+                Create an account
                 <Icon name="arrow" className="size-4" />
               </Link>
-              <Link
-                href="/help"
+              <a
+                href={site.sourceUrl}
                 className="inline-flex h-11 items-center rounded-md border border-line bg-panel px-5 font-medium text-ink shadow-card transition-colors hover:bg-panel-2"
               >
-                Read the guide
-              </Link>
+                Host it yourself
+              </a>
             </div>
             <pre className="mx-auto mt-8 w-fit max-w-full overflow-x-auto rounded-lg border border-line bg-panel px-4 py-3 text-left font-mono text-[13px] leading-6 whitespace-pre text-ink-2">
               <span className="text-ink-3 select-none">$ </span>
-              {
-                "curl -fsSL https://sentinel-get.rajpoot.app/install.sh \\\n    | sh -s -- --key pg_…"
-              }
+              {`curl -fsSL ${site.downloadUrl}/install.sh \\\n    | sh -s -- --key pg_…`}
             </pre>
           </div>
           <div className="mx-auto mt-16 max-w-4xl">
@@ -181,6 +196,35 @@ export default function Landing() {
                 </div>
               ))}
             </dl>
+          </div>
+        </section>
+
+        <section id="open-source" className="scroll-mt-20 border-t border-line">
+          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
+            <div className="max-w-2xl">
+              <h2 className="text-3xl font-semibold tracking-tight text-ink">
+                Free and open source
+              </h2>
+              <p className="mt-3 text-ink-2">
+                No plans, no limits, no card. Every feature is in the public code under the GNU AGPL
+                v3.
+              </p>
+            </div>
+            <dl className="mt-12 grid gap-x-10 gap-y-10 sm:grid-cols-3">
+              {OPEN.map(([title, body]) => (
+                <div key={title}>
+                  <dt className="font-medium text-ink">{title}</dt>
+                  <dd className="mt-3 text-[15px] leading-relaxed text-ink-2">{body}</dd>
+                </div>
+              ))}
+            </dl>
+            <a
+              href={site.sourceUrl}
+              className="mt-10 inline-flex items-center gap-2 font-medium text-ink underline-offset-4 hover:underline"
+            >
+              Read the code and the self-hosting guide
+              <Icon name="arrow" className="size-4" />
+            </a>
           </div>
         </section>
 

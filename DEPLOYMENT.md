@@ -1,7 +1,9 @@
 # Deployment
 
-Sentinel on one VPS: Docker Swarm with a single node, a Cloudflare Tunnel in front, Caddy routing,
-nightly backups that are restored to prove they work. The same stack scales
+How to run your own Sentinel on one server: Docker Swarm with a single node, Caddy in front
+(with its own HTTPS certificates, or behind a Cloudflare Tunnel), and
+nightly backups that are restored to prove they work. Everything here is
+free software; you need a server, a domain and an SMTP account. The same stack scales
 to more nodes later (the stateless services take `replicas`; the stores stay
 on the node labelled `sentinel.db`).
 
@@ -10,7 +12,8 @@ on the node labelled `sentinel.db`).
 - Ubuntu 24.04 LTS or Debian 13, 4 vCPU / 8 GB RAM / 80 GB SSD is enough
   for a few hundred servers at 30 s; metrics take roughly 1 GB per 100
   servers per month at 90 days' retention.
-- No inbound ports but SSH (by key): traffic arrives through the tunnel.
+- Open ports: 80 and 443 when Caddy serves the hostnames itself; none but
+  SSH (by key) behind a Cloudflare Tunnel.
 - Install Docker Engine, then:
 
 ```sh
@@ -18,24 +21,52 @@ docker swarm init
 docker node update --label-add sentinel.db=true "$(docker node ls -q)"
 ```
 
-## 2. The way in: a Cloudflare Tunnel
+## 2. The way in
 
-The server publishes no ports. `cloudflared` (in the stack) keeps an
-outbound connection to Cloudflare, and Cloudflare sends the three hostnames
-down it to Caddy:
+Sentinel uses three hostnames. Use any names under your own domain; this
+guide writes them as below:
 
 | Name | Serves |
 |---|---|
-| `sentinel.rajpoot.app` | the web app, and the API under `/api` |
-| `sentinel-ingest.rajpoot.app` | agents |
-| `sentinel-get.rajpoot.app` | `install.sh`, `install.ps1`, agent binaries |
+| `sentinel.example.com` (`APP_HOST`) | the web app, and the API under `/api` |
+| `sentinel-ingest.example.com` (`INGEST_HOST`) | agents |
+| `sentinel-get.example.com` (`DOWNLOAD_HOST`) | `install.sh`, `install.ps1`, agent binaries |
+
+There are two ways to bring traffic in.
+
+### Caddy with its own certificates (simplest)
+
+Point A/AAAA records for the three names at the server, open 80 and 443
+(TCP, and UDP 443 for HTTP/3), and after step 4:
+
+```sh
+cd /srv/sentinel
+cp stack.direct.yml stack.override.yml    # Caddy on 80/443, no tunnel
+echo CADDYFILE=Caddyfile >> prod.env
+```
+
+`stack.override.yml` is yours: releases never replace it, and every deploy
+(and `autoupdate.sh`) applies it after `stack.yml`, so put any other local
+change there too. Leave `TUNNEL_TOKEN` empty. Caddy gets certificates from Let's Encrypt itself, customers'
+status page domains included (on-demand TLS, only for domains a published
+page has verified). If the domain is on Cloudflare, keep these records DNS
+only (grey cloud): behind Cloudflare's proxy without the tunnel, every
+visitor would arrive from a Cloudflare address.
+
+### A Cloudflare Tunnel (no open ports)
+
+The server publishes no ports. `cloudflared` (in the stack) keeps an
+outbound connection to Cloudflare, and Cloudflare sends the three hostnames
+down it to Caddy. Cloudflare's free edge certificate covers one level
+below the zone (`*.example.com`), so use names like
+`sentinel-ingest.example.com`, not `ingest.sentinel.example.com`.
 
 Set it up once (Cloudflare dashboard › Zero Trust › Networks › Tunnels, or
 the API with a token that may edit tunnels and the zone's DNS):
 
 1. Create a tunnel (`sentinel`, managed in Cloudflare) and copy its token
    into `TUNNEL_TOKEN`.
-2. Public hostnames: each of the three, and `sentinel-customers.rajpoot.app`,
+2. Public hostnames: each of the three, and `sentinel-customers.example.com`,
    to `http://caddy:80`; a catch-all rule to `http://caddy:80` too, for
    customers' status page domains.
 3. DNS: each hostname a **proxied** CNAME to `<tunnel id>.cfargotunnel.com`
@@ -51,34 +82,28 @@ ingest and get hostnames: agents and installers aren't browsers.
 
 **Status pages on customers' own domains** go through Cloudflare for SaaS:
 enable it on the zone (SSL/TLS › Custom Hostnames), set the fallback origin
-to `sentinel-customers.rajpoot.app`, and give Sentinel `CF_API_TOKEN` (SSL
+to `sentinel-customers.example.com`, and give Sentinel `CF_API_TOKEN` (SSL
 and Certificates: Edit on the zone), `CF_ZONE_ID` and
-`STATUS_DOMAIN_TARGET=sentinel-customers.rajpoot.app`. A customer adds a TXT
+`STATUS_DOMAIN_TARGET=sentinel-customers.example.com`. A customer adds a TXT
 record (`_sentinel.<their domain>`) and a CNAME to that target, then presses
 Verify; Sentinel adds the custom hostname and Cloudflare issues its
 certificate. (The first 100 custom hostnames are free.)
 
-**Without a tunnel:** point A/AAAA records at the server, set
-`CADDYFILE=Caddyfile`, publish 80 and 443 on the `caddy` service, and keep
-the records DNS only (grey cloud): behind Cloudflare's proxy without the
-tunnel, every visitor would arrive from a Cloudflare address. Caddy then
-gets certificates itself, customers' domains included (on-demand TLS, only
-for domains a published page has verified).
-
 ## 3. Email
 
 Pick an SMTP server or a provider with an SMTP relay (Amazon SES, Postmark,
-Resend, Mailgun). For the sending domain (`sentinel.rajpoot.app` in
-`SMTP_FROM`):
+Resend, Mailgun). For the sending domain (the domain in `SMTP_FROM`):
 
 - **SPF:** `TXT @ "v=spf1 include:<provider's include> -all"`
 - **DKIM:** the CNAME or TXT records the provider gives you.
-- **DMARC:** `TXT _dmarc "v=DMARC1; p=quarantine; rua=mailto:ops@rajpoot.app"`,
+- **DMARC:** `TXT _dmarc "v=DMARC1; p=quarantine; rua=mailto:you@example.com"`,
   moving to `p=reject` once reports are clean.
 
 Sentinel marks a contact undeliverable when the mail server refuses the
-recipient during sending. Bounces the provider reports later (by webhook)
-aren't processed yet: watch the provider's bounce dashboard.
+recipient during sending. With Resend, bounces and complaints reported
+later are handled too: set `RESEND_WEBHOOK_SECRET` and add the webhook
+`https://<APP_HOST>/api/webhooks/resend` with `email.bounced` and
+`email.complained`. With other providers, watch their bounce dashboard.
 
 ## 4. Configure
 
@@ -116,7 +141,8 @@ export BACKUP_SCRIPT=$(sha256sum postgres/backup.sh | cut -c1-8)
 export RESTORE_CHECK=$(sha256sum postgres/restore-check.sh | cut -c1-8)
 export CADDY_CONFIG=$(sha256sum caddy/${CADDYFILE:-Caddyfile.tunnel} | cut -c1-8)
 export CLICKHOUSE_CONFIG=$(sha256sum clickhouse/small.xml | cut -c1-8)
-docker stack deploy -c stack.yml --with-registry-auth sentinel
+docker stack deploy -c stack.yml $([ -f stack.override.yml ] && echo -c stack.override.yml) \
+  --with-registry-auth sentinel
 
 # Migrations, before relying on a new release's code:
 docker run --rm --network sentinel_backend \
@@ -125,7 +151,7 @@ docker run --rm --network sentinel_backend \
 ```
 
 Check: `docker stack services sentinel` shows every service at its replica
-count, and `https://sentinel.rajpoot.app/login` loads. Sign up with the
+count, and `https://<APP_HOST>/login` loads. Sign up with the
 address in `SUPERADMIN_EMAILS`; the admin panel appears in the sidebar.
 
 Never deploy the stack under the name of a compose project on the same
@@ -134,13 +160,13 @@ host: volumes are named `<name>_<volume>` and would be shared.
 ## 6. Releases and automatic updates
 
 A tag `vX.Y.Z` publishes `ghcr.io/alzywelzy/sentinel-{api,ingest,alerter,web,agent}`.
-`autoupdate.sh` (cron every 5 minutes, in `/srv/sentinel`) waits until all
+`autoupdate.sh` (cron every 15 minutes, in `/srv/sentinel`) waits until all
 images of a newer version exist, takes a database dump, migrates, redeploys,
 and rolls back to the previous version if the services don't settle within
 3 minutes:
 
 ```sh
-*/5 * * * * cd /srv/sentinel && ./autoupdate.sh
+*/15 * * * * cd /srv/sentinel && ./autoupdate.sh
 ```
 
 A release that needs a new setting waits, before migrating, until it's in
@@ -170,7 +196,8 @@ Restore for real (stop writers first so nothing changes underneath):
 docker service scale sentinel_api=0 sentinel_ingest=0 sentinel_alerter=0 sentinel_jobs=0
 docker exec -i "$(docker ps -qf name=sentinel_postgres)" \
   pg_restore -U sentinel -d sentinel --clean --if-exists < sentinel-YYYYmmdd-HHMM.dump
-docker stack deploy -c stack.yml --with-registry-auth sentinel   # scales back up
+docker stack deploy -c stack.yml $([ -f stack.override.yml ] && echo -c stack.override.yml) \
+  --with-registry-auth sentinel   # scales back up (after the exports in step 5)
 ```
 
 **IPDR evidence** (ClickHouse): `clickhouse-backup.sh` takes a full backup on
@@ -210,10 +237,10 @@ check a server's charts reach back to before the backup.
 - Install the agent on the Sentinel host itself, in your own organisation,
   with the recommended rules plus `process_down` rules for `postgres`,
   `victoria-metrics` and `caddy`.
-- Add uptime checks for `https://sentinel.rajpoot.app/login`,
-  `https://sentinel-ingest.rajpoot.app/healthz` and the TLS certificate.
+- Add uptime checks for `https://<APP_HOST>/login`,
+  `https://<INGEST_HOST>/healthz` and the TLS certificate.
 - A monitor can't report its own death: use one external uptime service
-  (any free one) on `https://sentinel.rajpoot.app/api/healthz`, alerting to
+  (any free one) on `https://<APP_HOST>/api/healthz`, alerting to
   a phone.
 
 ## 9. Moving domains

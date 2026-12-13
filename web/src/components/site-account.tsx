@@ -25,7 +25,7 @@ export function SiteAccountLink() {
         href="/signup"
         className="rounded-md bg-ink px-3.5 py-1.5 font-medium text-bg transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98]"
       >
-        Start free
+        Sign up
       </Link>
     </>
   );

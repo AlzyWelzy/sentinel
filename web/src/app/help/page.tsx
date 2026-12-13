@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 
 import { Prose } from "@/components/site";
+import { instance, UPSTREAM_SOURCE } from "@/lib/instance";
 
 export const metadata: Metadata = { title: "Guide" };
 
-export default function Help() {
+export default async function Help() {
+  const site = await instance();
   return (
     <Prose title="Guide">
       <p>
@@ -18,8 +20,7 @@ export default function Help() {
         root it installs directly; as another user it asks for sudo (or doas):
       </p>
       <pre>
-        curl -fsSL https://sentinel-get.rajpoot.app/install.sh | sh -s -- --key pg_… --tags
-        web,production
+        {`curl -fsSL ${site.downloadUrl}/install.sh | sh -s -- --key pg_… --tags web,production`}
       </pre>
       <ul>
         <li>
@@ -133,16 +134,14 @@ export default function Help() {
       </p>
       <pre>
         curl -H &quot;Authorization: Bearer $SENTINEL_TOKEN&quot;
-        https://sentinel.rajpoot.app/api/v1/hosts
+        {`${site.appUrl}/api/v1/hosts`}
       </pre>
       <p>
         Every endpoint, with its fields and a way to try it:{" "}
         <a href="/api/docs">interactive API reference</a> (also as{" "}
         <a href="/api/openapi.json">OpenAPI JSON</a>). Checks, alert rules, maintenance windows,
         status pages and install keys can also be kept in code with the{" "}
-        <a href="https://github.com/AlzyWelzy/sentinel/tree/main/terraform-provider-sentinel">
-          Terraform provider
-        </a>{" "}
+        <a href={`${UPSTREAM_SOURCE}/tree/main/terraform-provider-sentinel`}>Terraform provider</a>{" "}
         (works with OpenTofu).
       </p>
 
@@ -163,8 +162,8 @@ export default function Help() {
           in an elevated PowerShell, then start the service again.
         </li>
         <li>
-          The server must reach <code>sentinel-ingest.rajpoot.app</code> on port 443. Behind a
-          proxy, set <code>HTTPS_PROXY</code> for the service.
+          The server must reach <code>{site.ingestHost}</code> on port 443. Behind a proxy, set{" "}
+          <code>HTTPS_PROXY</code> for the service.
         </li>
       </ul>
       <h3>A network device says &ldquo;No SNMP answer&rdquo;</h3>
@@ -184,15 +183,27 @@ export default function Help() {
         <b>bounced</b> was refused by its mail server: check the address and verify it again.
       </p>
       <h3>Remove the agent</h3>
-      <pre>curl -fsSL https://sentinel-get.rajpoot.app/install.sh | sh -s -- --uninstall</pre>
+      <pre>{`curl -fsSL ${site.downloadUrl}/install.sh | sh -s -- --uninstall`}</pre>
       <p>
         On Windows, run the install command with <code>-Uninstall</code>. The server stays listed
         (as not reporting) until you remove it on its page.
       </p>
+      <h2>Run your own</h2>
+      <p>
+        Sentinel is free and open source under the GNU AGPL v3. One server with Docker runs all of
+        it: see the <a href={`${UPSTREAM_SOURCE}/blob/main/DEPLOYMENT.md`}>self-hosting guide</a>.
+        The <a href={site.sourceUrl}>source code</a> of this instance is public.
+      </p>
       <h2>Still stuck?</h2>
       <p>
-        Email <a href="mailto:ops@rajpoot.app">ops@rajpoot.app</a> with your organisation name and
-        what you expected to see.
+        {site.contactEmail ? (
+          <>
+            Email <a href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a> with your
+            organisation name and what you expected to see.{" "}
+          </>
+        ) : null}
+        Ask in <a href={`${UPSTREAM_SOURCE}/discussions`}>Discussions</a>, or{" "}
+        <a href={`${UPSTREAM_SOURCE}/issues/new/choose`}>report a bug</a>.
       </p>
     </Prose>
   );

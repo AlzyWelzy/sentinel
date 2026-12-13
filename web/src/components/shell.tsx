@@ -49,7 +49,6 @@ const NAV: { title: string; items: Item[] }[] = [
 const SETTINGS: Item[] = [
   { href: "/settings/contacts", label: "Contacts", icon: "contacts" },
   { href: "/settings/organisation", label: "Organisation", icon: "organisation" },
-  { href: "/settings/billing", label: "Billing", icon: "billing" },
   { href: "/settings/tokens", label: "API tokens", icon: "tokens" },
   { href: "/settings/access", label: "Access review", icon: "access" },
   { href: "/settings/audit", label: "Audit log", icon: "audit" },
@@ -178,6 +177,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
       </div>
+      <p className="mt-2 flex gap-3 px-1 text-xs text-ink-3">
+        <Link href="/help" onClick={close} className="transition-colors hover:text-ink">
+          Guide
+        </Link>
+        <a href="/source" className="transition-colors hover:text-ink">
+          Source code
+        </a>
+      </p>
     </nav>
   );
 

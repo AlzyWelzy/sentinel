@@ -1,0 +1,60 @@
+name: Bug report
+description: Something in Sentinel doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Security problems go in a [private report](https://github.com/AlzyWelzy/sentinel/security/advisories/new), never here.
+        Remove hostnames, IP addresses, tokens and anything else private from logs before pasting them.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to …
+        2. …
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Part of Sentinel
+      options:
+        - Web app
+        - API
+        - Agent
+        - Alerts and notifications
+        - Uptime checks
+        - Network monitoring (SNMP, Proxmox)
+        - Status pages
+        - Installers
+        - Deployment and self-hosting
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Sentinel version
+      description: The release (for example 0.14.0) or commit, and the agent version if it's about the agent.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where it runs
+      description: Self-hosted or a hosted instance; for the agent, the operating system and version.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant log lines (`docker service logs sentinel_<service>`, or `journalctl -u sentinel-agent`).
+      render: text

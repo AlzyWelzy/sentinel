@@ -3,6 +3,36 @@
 Sentinel's releases. Agent versions are separate (`agent/VERSION`) and noted
 where they change.
 
+## 0.14.0, 2026-12-13
+
+Sentinel is free and open source, under the GNU AGPL v3.
+
+### Added
+
+- **Licence and community:** `LICENSE` (AGPL-3.0-only), `CONTRIBUTING.md`,
+  a code of conduct, issue and pull request templates, Dependabot, and
+  private vulnerability reports (`SECURITY.md`).
+- **Source links:** the site footer, the app's sidebar and status pages
+  link to the source code (`/source`, from `SOURCE_URL`), as the AGPL asks
+  of anything people use over a network.
+- **Any installation:** the landing page, guide, terms and privacy policy
+  show the instance's own hostnames, operator (`OPERATOR_NAME`) and contact
+  (`CONTACT_EMAIL`, optional) instead of the hosted instance's.
+- **Self-hosting without Cloudflare:** `deploy/stack.direct.yml` serves
+  80/443 from Caddy with its own certificates. Copied to
+  `stack.override.yml`, it survives updates: releases never replace that
+  file, and `autoupdate.sh` applies it after `stack.yml`.
+
+### Removed
+
+- **Plans and billing:** Razorpay subscriptions, the Billing page, the
+  superadmin plan setting and every plan limit (servers, checks, status
+  pages, members, IPDR, history). The `RAZORPAY_*` settings are gone. The
+  billing table and tenant plan columns stay, unused, for one release so a
+  rollback to 0.13 still works; 0.14.1 drops them (migration 0044).
+
+Releases 0.11 to 0.13 are described in the git log and `ROADMAP.md`.
+
 ## 0.10.0 (agent 0.10.0), 2026-11-20
 
 Network monitoring, Proxmox VE and discovery, and edge cases found by

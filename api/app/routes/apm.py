@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from app.config import settings
 from app.models import Host
-from app.services import apm, billing
+from app.services import apm
 from app.tenancy import Tenant, TenantContext
 
 router = APIRouter(prefix="/v1/apm")
@@ -98,7 +98,6 @@ async def list_services(
         return ServicesOut(enabled=False, services=[])
     await _check_host(t, host_id)
     s, e = _window(start, end)
-    s = await billing.history_start(t.db, t.tenant_id, "logs", s, e)
     try:
         found = await apm.services(t.tenant_id, s, e, host_id)
     except (apm.BadQuery, apm.ApmUnavailable) as exc:
@@ -118,7 +117,6 @@ async def service_series(
         raise HTTPException(status_code=404, detail="APM isn't enabled")
     await _check_host(t, host_id)
     s, e = _window(start, end)
-    s = await billing.history_start(t.db, t.tenant_id, "logs", s, e)
     try:
         return await apm.service_series(t.tenant_id, name[:200], s, e, host_id)
     except (apm.BadQuery, apm.ApmUnavailable) as exc:
@@ -141,7 +139,6 @@ async def search_traces(
         return []
     await _check_host(t, host_id)
     s, e = _window(start, end)
-    s = await billing.history_start(t.db, t.tenant_id, "logs", s, e)
     try:
         found = await apm.search(t.tenant_id, s, e, limit, service, name, min_ms, errors, host_id)
     except (apm.BadQuery, apm.ApmUnavailable) as exc:

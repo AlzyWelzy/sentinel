@@ -149,7 +149,10 @@ export default async function StatusPage({ params }: { params: Promise<{ slug: s
         </section>
       )}
       <footer className="mt-12 text-center text-xs text-ink-3">
-        Updated {new Date(page.updated_at).toUTCString()} · Powered by Sentinel
+        Updated {new Date(page.updated_at).toUTCString()} · Powered by{" "}
+        <a href="/source" className="underline-offset-4 hover:text-ink hover:underline">
+          Sentinel
+        </a>
       </footer>
     </main>
   );

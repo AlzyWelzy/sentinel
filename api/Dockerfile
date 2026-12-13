@@ -59,6 +59,7 @@ COPY --from=dist /dist ./dist
 # The stack files of this release, so a host that only pulls images
 # (deploy/autoupdate.sh) can deploy it as published.
 COPY deploy/stack.yml /deploy/stack.yml
+COPY deploy/stack.direct.yml /deploy/stack.direct.yml
 COPY deploy/caddy /deploy/caddy
 COPY deploy/postgres /deploy/postgres
 COPY deploy/tempo /deploy/tempo

@@ -1,16 +1,25 @@
 import type { Metadata } from "next";
 
 import { Prose } from "@/components/site";
+import { instance } from "@/lib/instance";
 
 export const metadata: Metadata = { title: "Privacy" };
 
-export default function Privacy() {
+export default async function Privacy() {
+  const site = await instance();
   return (
-    <Prose title="Privacy policy" updated="2 November 2026">
+    <Prose title="Privacy policy" updated="13 December 2026">
       <p>
-        This policy explains what Sentinel (sentinel.rajpoot.app, &quot;we&quot;) collects, why, how
-        long it&apos;s kept and what you can do about it. Questions:{" "}
-        <a href="mailto:ops@rajpoot.app">ops@rajpoot.app</a>.
+        This policy explains what Sentinel at {site.appHost}, run by {site.operator}{" "}
+        (&quot;we&quot;), collects, why, how long it&apos;s kept and what you can do about it.
+        {site.contactEmail && (
+          <>
+            {" "}
+            Questions: <a href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a>.
+          </>
+        )}{" "}
+        Sentinel is <a href={site.sourceUrl}>open source</a>, so you can read exactly what the
+        software does with your data.
       </p>
       <h2>What we collect</h2>
       <ul>
@@ -63,7 +72,7 @@ export default function Privacy() {
           Incidents, rules, audit log and account data: as long as your organisation or account
           exists.
         </li>
-        <li>Database backups: 7 days, after which deleted data is gone from them too.</li>
+        <li>Database backups: up to 30 days, after which deleted data is gone from them too.</li>
       </ul>
       <h2>Your rights</h2>
       <ul>
