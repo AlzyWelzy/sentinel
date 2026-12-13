@@ -3,6 +3,11 @@
 Sentinel's releases. Agent versions are separate (`agent/VERSION`) and noted
 where they change.
 
+## 0.14.1, 2026-12-13
+
+- Migration 0044 drops the billing table (`billing_events`) and the tenant
+  plan columns, now that 0.14.0 runs without them.
+
 ## 0.14.0, 2026-12-13
 
 Sentinel is free and open source, under the GNU AGPL v3.
