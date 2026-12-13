@@ -23,8 +23,8 @@ jobs:
       run:
         working-directory: terraform-provider-sentinel
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: terraform-provider-sentinel/go.mod
           cache-dependency-path: terraform-provider-sentinel/go.sum
