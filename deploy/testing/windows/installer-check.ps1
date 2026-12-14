@@ -27,6 +27,14 @@ while ((Invoke-RestMethod "$Stub/pushes") -eq 0) {
 }
 Write-Host "agent reported (pushes: $(Invoke-RestMethod "$Stub/pushes"))"
 
+Write-Host '== reinstall over the existing install'
+$marker = Join-Path $env:ProgramData 'Sentinel\conf\.autoconfig'
+& ([scriptblock]::Create($script)) -Key 'pg_ci_install_key' -NoAutoconfig
+if ((Get-Content -Raw $marker).Trim() -ne 'off') { Fail '-NoAutoconfig did not turn autoconfig off' }
+& ([scriptblock]::Create($script)) -Key 'pg_ci_install_key'
+if ((Get-Content -Raw $marker).Trim() -eq 'off') { Fail 'installing again without -NoAutoconfig left autoconfig off' }
+if ((Get-Service sentinel-agent).Status -ne 'Running') { Fail 'service is not running after a reinstall' }
+
 Write-Host '== uninstall'
 & ([scriptblock]::Create($script)) -Uninstall
 Start-Sleep -Seconds 2

@@ -5,6 +5,8 @@ where they change.
 
 ## Unreleased
 
+Agent 0.13.2.
+
 ### Fixed
 
 - **A sign-in cookie planted from a sibling subdomain can't hand over a
@@ -38,6 +40,57 @@ where they change.
 - **An unconfirmed account with your address points you to a password
   reset**, not the confirmation link, so a password someone else chose for
   it stops working.
+- **The agent finds packaged tools on the BSDs:** FreeBSD's service(8) and
+  cron start the agent and its hourly update with a PATH that leaves out
+  `/usr/local`, so sudo, psql and mysql in `/usr/local/bin` (NetBSD:
+  `/usr/pkg`) weren't found: SMART through sudo failed, and every
+  hourly update tried to install sudo again. The agent now adds those
+  directories to its PATH.
+- **Autoconfig no longer hangs an install at a hidden PostgreSQL password
+  prompt:** where local logins need a password (OpenBSD's default, hardened
+  servers), psql asked for one on the installer's terminal and waited
+  forever. It never prompts now (`-w`, its own session, 30 s limit) and says
+  what failed.
+- **Autoconfig's PostgreSQL setup checks the agent can actually log in**
+  before writing `postgres.conf`: where `pg_hba.conf` wants a password for
+  the agent's role, it says which line to add instead of leaving a plugin
+  that fails every minute.
+- **Autoconfig finds PostgreSQL by its socket:** a cluster on another port
+  (Debian's second cluster, 5433) is set up with that port, the server's own
+  user is the socket's owner (`_postgresql` on OpenBSD, `pgsql` on NetBSD,
+  not only `postgres`), and PostgreSQL older than 10 is reported as too old
+  without leaving a half-made role behind.
+- **A database server that isn't running yet is looked at again:** a psql or
+  mysql client with no local server (an app server using a remote database),
+  or a server stopped during the install, no longer marks PostgreSQL or MySQL
+  as tried for good; the hourly run sets it up once its socket appears.
+  Redis's config is also read from NetBSD's `/usr/pkg/etc/redis.conf`.
+- **Autoconfig can't leave nginx unable to start:** `nginx -t` doesn't bind
+  ports, so a status page on a 127.0.0.1:8899 another program held passed
+  the test, failed the reload quietly, and stopped nginx at its next restart.
+  The port is checked first, and a status page that doesn't answer after the
+  reload is removed again.
+- **Autoconfig only adds nginx's status page where nginx reads it:** a
+  commented-out `include conf.d/*.conf`, or an include of one file or of
+  other names, no longer counts as including conf.d.
+- **A journal line's own level is read more carefully:** text inside a quoted
+  value (`msg="… level=error" level=info`) no longer sets it, nor do config
+  dumps (`loglevel=debug`) or prose ("Battery level: critical"); pino and
+  bunyan's numeric levels (`"level":50`) count, and a value cut off at the
+  300-byte head isn't guessed from its first letters.
+- **A slow browser start no longer turns Chromium's sandbox off for good:**
+  two starts that timed out (a loaded machine) made browser checks fall back
+  to running without the sandbox and keep doing so until the agent
+  restarted. Only a sandboxed start that Chromium refuses (it exits, as
+  under Ubuntu 24.04's AppArmor) leads there now.
+- **`install.sh --traps` works when run without root:** the script re-runs
+  itself through sudo or doas and dropped `--traps`, `--evidence` and
+  `--no-traps` on the way, so the agent couldn't bind UDP 162 or syslog's
+  514/601. A CI check (`deploy/testing/installer-elevate-check.sh`) now
+  checks every option reaches the root run.
+- **Installing again on Windows without `-NoAutoconfig` turns autoconfig
+  back on,** as `install.sh` does; it stayed off after an earlier
+  `-NoAutoconfig`. The Windows installer check now covers a reinstall.
 
 ## 0.15.0, 2026-12-14
 

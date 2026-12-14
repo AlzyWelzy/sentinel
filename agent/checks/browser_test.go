@@ -5,10 +5,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AlzyWelzy/sentinel/proto"
 )
@@ -190,5 +192,47 @@ func TestBrowserOverSocket(t *testing.T) {
 	res = runOne(t, r, proto.Check{ID: "w2", Type: "browser", Target: srv.URL + "/", Params: map[string]string{"keyword": "Sign in"}})
 	if !res.OK {
 		t.Fatalf("second check over the socket: %+v", res)
+	}
+}
+
+// A Chromium that is only slow to start (a loaded machine) must not turn
+// the sandbox off for every later check: only one that refuses to start
+// sandboxed does. Nothing is left behind either way.
+func TestBrowserSlowStartKeepsSandbox(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the wrapper is a shell script")
+	}
+	needChromium(t)
+	real := findChromium()
+	tmp := t.TempDir()
+	wrapper := filepath.Join(tmp, "chromium")
+	// Sandboxed starts hang (as if slow) until killed; unsandboxed ones work.
+	script := "#!/bin/sh\ncase \"$*\" in *--no-sandbox*) exec \"" + real + "\" \"$@\" ;; esac\nexec sleep 787\n"
+	if err := os.WriteFile(wrapper, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	profiles := t.TempDir()
+	t.Setenv("TMPDIR", profiles)
+	t.Setenv("SENTINEL_CHROME", wrapper)
+	oldTimeout := browserStartTimeout
+	browserStartTimeout = 2 * time.Second
+	noSandbox.Store(false)
+	overSocket.Store(false)
+	t.Cleanup(func() { noSandbox.Store(false); overSocket.Store(false); browserStartTimeout = oldTimeout })
+	srv := browserServer()
+	defer srv.Close()
+	r := NewRunner("test")
+	res := runOne(t, r, proto.Check{ID: "slow", Type: "browser", Target: srv.URL + "/"})
+	if res.OK || noSandbox.Load() {
+		t.Fatalf("timeouts turned the sandbox off: %+v (noSandbox=%v)", res, noSandbox.Load())
+	}
+	if !strings.Contains(res.Detail, "didn't start") {
+		t.Fatalf("detail: %q", res.Detail)
+	}
+	if left, _ := os.ReadDir(profiles); len(left) > 0 {
+		t.Fatalf("profile directories left behind: %v", left)
+	}
+	if out, _ := exec.Command("pgrep", "-f", "sleep 787").Output(); len(out) > 0 {
+		t.Fatalf("a hung browser was left running: %s", out)
 	}
 }

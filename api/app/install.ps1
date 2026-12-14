@@ -87,11 +87,12 @@ if ($LASTEXITCODE -ne 0) { throw 'sentinel: registration failed' }
 
 # Event Log shipping (System and Application) and read access for the
 # agent's account, now rather than at the first hourly update. -NoAutoconfig
-# turns it off for this server, updates included.
+# turns it off for this server, updates included; installing again without
+# it turns it back on, as install.sh does.
 if ($NoAutoconfig) {
     & $Bin autoconfig --off
 } else {
-    & $Bin autoconfig --if-due
+    & $Bin autoconfig
 }
 
 $binPath = "`"$Bin`" run --state-dir `"$StateDir`""

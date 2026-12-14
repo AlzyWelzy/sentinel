@@ -59,6 +59,7 @@ func main() {
 	if len(os.Args) < 2 {
 		usage()
 	}
+	setSystemPath()
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	var err error
 	switch os.Args[1] {

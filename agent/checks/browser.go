@@ -43,6 +43,9 @@ const (
 	browserViewportH = 800
 )
 
+// browserStartTimeout is how long Chromium gets to answer after it starts.
+var browserStartTimeout = 15 * time.Second
+
 // One browser at a time per agent: Chromium is heavy, and checks are
 // spread over the interval anyway.
 var browserSlot = make(chan struct{}, 1)
@@ -203,13 +206,13 @@ func startBrowser(ctx context.Context, p map[string]string, proxy string, stats 
 			chromedp.WindowSize(browserViewportW, browserViewportH),
 			// Chromium talks over a pipe (no debugging port is opened),
 			// or over a loopback debugging port where the pipe can't work.
-			chromedp.StartTimeout(15*time.Second),
+			chromedp.StartTimeout(browserStartTimeout),
 			chromedp.Flag("force-webrtc-ip-handling-policy", "disable_non_proxied_udp"),
 			chromedp.Flag("webrtc-ip-handling-policy", "disable_non_proxied_udp"),
 			chromedp.Flag("disable-features", "WebRtcHideLocalIpsWithMdns,Translate,MediaRouter"),
 		)
 		if how.socket {
-			opts = append(opts, remote.WebSocket, chromedp.WSURLReadTimeout(15*time.Second))
+			opts = append(opts, remote.WebSocket, chromedp.WSURLReadTimeout(browserStartTimeout))
 		}
 		if how.unsandboxed || os.Geteuid() == 0 || os.Getenv("SENTINEL_BROWSER_NO_SANDBOX") == "1" {
 			opts = append(opts, chromedp.NoSandbox)
@@ -283,7 +286,13 @@ func (r *Runner) checkBrowser(ctx context.Context, c proto.Check) (out outcome) 
 	var bctx context.Context
 	closeBrowser := func() {}
 	err = nil
+	refused := false // a sandboxed start failed by exiting, not by being slow
 	for i, how := range tries {
+		if how.unsandboxed && !tries[0].unsandboxed && !refused {
+			// A slow start (a loaded machine) is no reason to drop the
+			// sandbox for this check and every later one.
+			continue
+		}
 		var e error
 		bctx, closeBrowser, e = startBrowser(ctx, p, proxy, stats, how)
 		if e == nil {
@@ -296,6 +305,9 @@ func (r *Runner) checkBrowser(ctx context.Context, c proto.Check) (out outcome) 
 		}
 		closeBrowser()
 		closeBrowser = func() {}
+		if !how.unsandboxed && !startTimedOut(e) {
+			refused = true
+		}
 		if err == nil {
 			err = e // report the first failure: the usual way's
 		}
@@ -415,6 +427,12 @@ func (r *Runner) checkBrowser(ctx context.Context, c proto.Check) (out outcome) 
 		detail += fmt.Sprintf(", %d steps passed", len(steps))
 	}
 	return outcome{ok: true, detail: detail, latency: loaded, extra: extra}
+}
+
+// startTimedOut: Chromium started but didn't answer in time, on the pipe
+// or with its debugging port's address.
+func startTimedOut(err error) bool {
+	return errors.Is(err, chromedp.ErrStartTimeout) || strings.Contains(err.Error(), "websocket url timeout")
 }
 
 func describeStep(s browserStep) string {
