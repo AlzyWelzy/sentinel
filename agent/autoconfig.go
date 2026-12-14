@@ -300,6 +300,50 @@ func nginxConfDir() string {
 	return ""
 }
 
+// pgSocketDirs hold the server's socket: /var/run/postgresql on Debian and
+// RHEL (which also uses /tmp), /tmp on the BSDs.
+var pgSocketDirs = []string{"/var/run/postgresql", "/run/postgresql", "/tmp"}
+
+// postgresSocket finds a local PostgreSQL server by its socket, preferring
+// the default port; with several clusters, the others aren't monitored.
+func postgresSocket() (dir, port string) {
+	for _, d := range pgSocketDirs {
+		if exists(filepath.Join(d, ".s.PGSQL.5432")) {
+			return d, "5432"
+		}
+	}
+	for _, d := range pgSocketDirs {
+		socks, _ := filepath.Glob(filepath.Join(d, ".s.PGSQL.*"))
+		for _, s := range socks {
+			p := strings.TrimPrefix(filepath.Base(s), ".s.PGSQL.")
+			if _, err := strconv.ParseUint(p, 10, 16); err == nil { // not the .lock files
+				return d, p
+			}
+		}
+	}
+	return "", ""
+}
+
+// runAs runs a command as u, in its own session so that nothing can prompt
+// on the installer's terminal, for at most 30 seconds.
+func runAs(u *user.User, env []string, stdin string, name string, args ...string) ([]byte, error) {
+	uid, uerr := strconv.ParseUint(u.Uid, 10, 32)
+	gid, gerr := strconv.ParseUint(u.Gid, 10, 32)
+	if uerr != nil || gerr != nil {
+		return nil, fmt.Errorf("user %s has no numeric ids", u.Username)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Credential: &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid)}}
+	cmd.Env = env
+	cmd.Dir = "/"
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
+	return cmd.CombinedOutput()
+}
+
 // setupPostgres gives the agent's OS user a login role with pg_monitor; it
 // connects over the local socket with peer auth, so no password is stored.
 func setupPostgres(svcUser string) string {
@@ -307,37 +351,61 @@ func setupPostgres(svcUser string) string {
 	if !ok {
 		return ""
 	}
-	pg, err := user.Lookup("postgres")
+	dir, port := postgresSocket()
+	if dir == "" {
+		return ""
+	}
+	// The server's own OS user owns its socket: postgres on Linux and
+	// FreeBSD, _postgresql on OpenBSD, pgsql on NetBSD.
+	owner, err := fileOwner(filepath.Join(dir, ".s.PGSQL."+port))
 	if err != nil {
 		return ""
 	}
-	uid, uerr := strconv.ParseUint(pg.Uid, 10, 32)
-	gid, gerr := strconv.ParseUint(pg.Gid, 10, 32)
-	if uerr != nil || gerr != nil {
-		return ""
-	}
-	sock := firstExisting("/var/run/postgresql", "/run/postgresql", "/tmp/.s.PGSQL.5432")
-	if sock == "" {
-		return ""
-	}
-	if strings.HasSuffix(sock, ".5432") {
-		sock = "/tmp"
-	}
-	sql := fmt.Sprintf(`DO $$BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '%[1]s') THEN CREATE ROLE "%[1]s" LOGIN; END IF; END$$;
+	sql := fmt.Sprintf(`DO $$BEGIN IF current_setting('server_version_num')::int < 100000 THEN RAISE EXCEPTION 'PostgreSQL %% is too old to monitor (10 or newer)', current_setting('server_version'); END IF; END$$;
+DO $$BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '%[1]s') THEN CREATE ROLE "%[1]s" LOGIN; END IF; END$$;
 GRANT pg_monitor TO "%[1]s";
 `, svcUser)
-	// psql runs as postgres itself (peer auth), not through su: its options
-	// differ between Linux and the BSDs, and postgres may have no shell.
-	cmd := exec.Command(psql, "-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", "postgres")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid)}}
-	cmd.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=/", "PGHOST=" + sock}
-	cmd.Stdin = strings.NewReader(sql)
-	cmd.Dir = "/"
-	if out, err := cmd.CombinedOutput(); err != nil {
-		fmt.Printf("autoconfig: postgres found but the role couldn't be created: %s\n", strings.TrimSpace(string(out)))
+	// psql runs as the server's user itself (peer auth), not through su: its
+	// options differ between Linux and the BSDs, and that user may have no
+	// shell. -w: where the server wants a password, fail rather than ask.
+	env := []string{"PATH=/usr/local/bin:/usr/pkg/bin:/usr/bin:/bin", "HOME=/", "PGHOST=" + dir, "PGPORT=" + port}
+	if out, err := runAs(owner, env, sql, psql, "-X", "-q", "-w", "-v", "ON_ERROR_STOP=1", "-d", "postgres"); err != nil {
+		fmt.Printf("autoconfig: postgres found but the role couldn't be created: %s\n", firstLine(out, err))
 		return ""
 	}
-	return fmt.Sprintf("host=%s user=%s dbname=postgres", sock, svcUser)
+	// The plugin logs in as the agent's user: check that pg_hba.conf lets it.
+	if svc, err := user.Lookup(svcUser); err == nil {
+		if out, err := runAs(svc, env, "", psql, "-X", "-q", "-w", "-d", "postgres", "-c", "SELECT 1"); err != nil {
+			fmt.Printf("autoconfig: postgres role %s made, but it can't log in over the local socket (%s): allow it in pg_hba.conf, e.g. \"local postgres %s peer\"\n", svcUser, firstLine(out, err), svcUser)
+			return ""
+		}
+	}
+	dsn := fmt.Sprintf("host=%s user=%s dbname=postgres", dir, svcUser)
+	if port != "5432" {
+		dsn += " port=" + port
+	}
+	return dsn
+}
+
+// fileOwner is the user that owns path.
+func fileOwner(path string) (*user.User, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return nil, errors.New("no owner")
+	}
+	return user.LookupId(strconv.FormatUint(uint64(st.Uid), 10))
+}
+
+// firstLine is a command's first line of output, or its error.
+func firstLine(out []byte, err error) string {
+	if s := strings.TrimSpace(string(out)); s != "" {
+		return strings.SplitN(s, "\n", 2)[0]
+	}
+	return err.Error()
 }
 
 // setupMySQL creates a 'sentinel'@'localhost' user with a random password
@@ -349,7 +417,7 @@ func setupMySQL(svcUser string) string {
 			return ""
 		}
 	}
-	sock := firstExisting("/run/mysqld/mysqld.sock", "/var/run/mysqld/mysqld.sock", "/var/lib/mysql/mysql.sock", "/tmp/mysql.sock")
+	sock := mysqlSocket()
 	if sock == "" {
 		return ""
 	}
@@ -382,6 +450,12 @@ GRANT PROCESS, REPLICATION CLIENT ON *.* TO 'sentinel'@'localhost';
 		return ""
 	}
 	return fmt.Sprintf("sentinel:%s@unix(%s)/", pw, sock)
+}
+
+// mysqlSocket is a local MySQL or MariaDB server's socket: Debian, RHEL,
+// then the BSDs.
+func mysqlSocket() string {
+	return firstExisting("/run/mysqld/mysqld.sock", "/var/run/mysqld/mysqld.sock", "/var/lib/mysql/mysql.sock", "/tmp/mysql.sock")
 }
 
 func probePlugin(path string) error {
@@ -459,7 +533,7 @@ func addToGroup(u, g string) {
 // redisSettings reads the port and requirepass from redis.conf, if any.
 func redisSettings() (addr, password string) {
 	port := "6379"
-	for _, p := range []string{"/etc/redis/redis.conf", "/etc/redis.conf", "/etc/redis/6379.conf", "/usr/local/etc/redis.conf"} {
+	for _, p := range []string{"/etc/redis/redis.conf", "/etc/redis.conf", "/etc/redis/6379.conf", "/usr/local/etc/redis.conf", "/usr/pkg/etc/redis.conf"} {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			continue
@@ -739,12 +813,15 @@ func detectServices(dir, svcUser string, note func(bool, string)) map[string]boo
 		addToGroup(svcUser, "docker")
 		try("docker", "socket = "+sock+"\n", 0o644, "", false)
 	}
-	if !tried["postgres"] && has("psql") && attempt("postgres") {
+	// Databases count as tried once a local server answers on its socket: a
+	// client alone (an app server talking to a remote database) or a server
+	// stopped for now is looked at again on the next run.
+	if pg, _ := postgresSocket(); !tried["postgres"] && pg != "" && has("psql") && attempt("postgres") {
 		if dsn := setupPostgres(svcUser); dsn != "" {
 			try("postgres", "dsn = "+dsn+"\n", 0o644, "", false)
 		}
 	}
-	if !tried["mysql"] && (has("mysql") || has("mariadb")) && attempt("mysql") {
+	if !tried["mysql"] && mysqlSocket() != "" && (has("mysql") || has("mariadb")) && attempt("mysql") {
 		if dsn := setupMySQL(svcUser); dsn != "" {
 			try("mysql", "dsn = "+dsn+"\n", 0o640, svcUser, true)
 		}

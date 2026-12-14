@@ -15,6 +15,25 @@ Agent 0.13.2.
   `/usr/pkg`) weren't found: SMART through sudo failed, and every
   hourly update tried to install sudo again. The agent now adds those
   directories to its PATH.
+- **Autoconfig no longer hangs an install at a hidden PostgreSQL password
+  prompt:** where local logins need a password (OpenBSD's default, hardened
+  servers), psql asked for one on the installer's terminal and waited
+  forever. It never prompts now (`-w`, its own session, 30 s limit) and says
+  what failed.
+- **Autoconfig's PostgreSQL setup checks the agent can actually log in**
+  before writing `postgres.conf`: where `pg_hba.conf` wants a password for
+  the agent's role, it says which line to add instead of leaving a plugin
+  that fails every minute.
+- **Autoconfig finds PostgreSQL by its socket:** a cluster on another port
+  (Debian's second cluster, 5433) is set up with that port, the server's own
+  user is the socket's owner (`_postgresql` on OpenBSD, `pgsql` on NetBSD,
+  not only `postgres`), and PostgreSQL older than 10 is reported as too old
+  without leaving a half-made role behind.
+- **A database server that isn't running yet is looked at again:** a psql or
+  mysql client with no local server (an app server using a remote database),
+  or a server stopped during the install, no longer marks PostgreSQL or MySQL
+  as tried for good; the hourly run sets it up once its socket appears.
+  Redis's config is also read from NetBSD's `/usr/pkg/etc/redis.conf`.
 
 ## 0.15.0, 2026-12-14
 
