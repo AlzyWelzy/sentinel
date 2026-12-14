@@ -34,6 +34,14 @@ Agent 0.13.2.
   or a server stopped during the install, no longer marks PostgreSQL or MySQL
   as tried for good; the hourly run sets it up once its socket appears.
   Redis's config is also read from NetBSD's `/usr/pkg/etc/redis.conf`.
+- **Autoconfig can't leave nginx unable to start:** `nginx -t` doesn't bind
+  ports, so a status page on a 127.0.0.1:8899 another program held passed
+  the test, failed the reload quietly, and stopped nginx at its next restart.
+  The port is checked first, and a status page that doesn't answer after the
+  reload is removed again.
+- **Autoconfig only adds nginx's status page where nginx reads it:** a
+  commented-out `include conf.d/*.conf`, or an include of one file or of
+  other names, no longer counts as including conf.d.
 
 ## 0.15.0, 2026-12-14
 

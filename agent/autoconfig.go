@@ -247,14 +247,15 @@ func refreshLogsConf(path string) bool {
 }
 
 // nginxStatus finds a stub_status page, adding a local-only one if nginx
-// has none. A config nginx rejects is removed again.
+// has none. A config nginx rejects, or one whose page then doesn't answer,
+// is removed again.
 func nginxStatus() string {
 	nginx, ok := findTool("nginx")
 	if !ok {
 		return ""
 	}
-	urls := []string{"http://127.0.0.1/nginx_status", "http://127.0.0.1/stub_status", "http://127.0.0.1:8899/stub_status"}
-	for _, u := range urls {
+	url := "http://" + nginxStatusAddr + "/stub_status" // ours, once added
+	for _, u := range []string{"http://127.0.0.1/nginx_status", "http://127.0.0.1/stub_status", url} {
 		if httpOK(u) {
 			return u
 		}
@@ -268,8 +269,14 @@ func nginxStatus() string {
 	if exists(conf) {
 		return ""
 	}
+	// nginx -t doesn't bind its ports: a taken one would pass the test, fail
+	// the reload quietly, and stop nginx from starting at the next boot.
+	if !portFree(nginxStatusAddr) {
+		fmt.Println("autoconfig: nginx found, but it has no stub_status page and " + nginxStatusAddr + " for one is taken: add one (see the guide)")
+		return ""
+	}
 	body := autoconfigNote + "\n# Local-only status page for the Sentinel agent.\n" +
-		"server {\n    listen 127.0.0.1:8899;\n    access_log off;\n    location = /stub_status { stub_status; }\n}\n"
+		"server {\n    listen " + nginxStatusAddr + ";\n    access_log off;\n    location = /stub_status { stub_status; }\n}\n"
 	if os.WriteFile(conf, []byte(body), 0o644) != nil {
 		return ""
 	}
@@ -277,27 +284,62 @@ func nginxStatus() string {
 		os.Remove(conf)
 		return ""
 	}
-	time.Sleep(2 * time.Second)
-	if httpOK(urls[2]) {
-		return urls[2]
+	for range 5 {
+		time.Sleep(nginxReloadWait)
+		if httpOK(url) {
+			return url
+		}
+	}
+	os.Remove(conf)
+	exec.Command(nginx, "-s", "reload").Run()
+	fmt.Println("autoconfig: nginx didn't serve the status page it was given; removed it again")
+	return ""
+}
+
+var (
+	nginxStatusAddr = "127.0.0.1:8899"
+	nginxReloadWait = time.Second
+	// nginxBases hold nginx.conf: /etc/nginx on Linux and OpenBSD,
+	// /usr/local/etc/nginx on FreeBSD, /usr/pkg/etc/nginx on NetBSD.
+	nginxBases = []string{"/etc/nginx", "/usr/local/etc/nginx", "/usr/pkg/etc/nginx"}
+)
+
+// nginxConfDir is a conf.d directory whose *.conf files the main nginx
+// config includes; a commented-out include, or one of a single file or of
+// other names, doesn't count.
+func nginxConfDir() string {
+	for _, base := range nginxBases {
+		main, err := os.ReadFile(filepath.Join(base, "nginx.conf"))
+		confd := filepath.Join(base, "conf.d")
+		if err != nil || !exists(confd) {
+			continue
+		}
+		for _, inc := range nginxIncludes(string(main)) {
+			if !filepath.IsAbs(inc) {
+				inc = filepath.Join(base, inc) // relative to the config's own directory
+			}
+			if ok, _ := filepath.Match(inc, filepath.Join(confd, "sentinel-status.conf")); ok {
+				return confd
+			}
+		}
 	}
 	return ""
 }
 
-// nginxConfDir is a conf.d directory the main nginx config includes:
-// /etc/nginx on Linux and OpenBSD, /usr/local/etc/nginx on FreeBSD and
-// NetBSD's pkgsrc (/usr/pkg/etc/nginx).
-func nginxConfDir() string {
-	for _, base := range []string{"/etc/nginx", "/usr/local/etc/nginx", "/usr/pkg/etc/nginx"} {
-		main, err := os.ReadFile(filepath.Join(base, "nginx.conf"))
-		if err != nil || !exists(filepath.Join(base, "conf.d")) {
-			continue
+// nginxIncludes lists what an nginx config's include directives name.
+func nginxIncludes(conf string) []string {
+	var out []string
+	for _, line := range strings.Split(conf, "\n") {
+		if i := strings.IndexByte(line, '#'); i >= 0 {
+			line = line[:i]
 		}
-		if strings.Contains(string(main), "conf.d/") {
-			return filepath.Join(base, "conf.d")
+		for _, stmt := range strings.FieldsFunc(line, func(r rune) bool { return r == ';' || r == '{' || r == '}' }) {
+			if f := strings.Fields(stmt); len(f) == 2 && f[0] == "include" {
+				out = append(out, strings.Trim(f[1], `"'`))
+			}
 		}
 	}
-	return ""
+	return out
 }
 
 // pgSocketDirs hold the server's socket: /var/run/postgresql on Debian and
