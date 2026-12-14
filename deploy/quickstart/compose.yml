@@ -19,8 +19,16 @@ x-app-db: &app_db postgresql+asyncpg://sentinel_app:${SENTINEL_APP_PASSWORD:?run
 x-service-db: &service_db_py postgresql+asyncpg://sentinel_service:${SENTINEL_SERVICE_PASSWORD:?run quickstart.sh}@postgres:5432/sentinel
 x-service-db-go: &service_db_go postgres://sentinel_service:${SENTINEL_SERVICE_PASSWORD:?run quickstart.sh}@postgres:5432/sentinel
 
+# Container logs (json-file) are capped per container: 5 files of 10 MB.
+# Without this they grow until the disk fills, and the long-lived stores are
+# never recreated to clear them.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
 services:
   caddy:
+    logging: *logging
     image: caddy:2.8.4-alpine
     restart: unless-stopped
     ports:
@@ -31,6 +39,7 @@ services:
     depends_on: [api, web, ingest, mailpit]
 
   postgres:
+    logging: *logging
     image: postgres:18.6-alpine
     restart: unless-stopped
     environment:
@@ -49,6 +58,7 @@ services:
       retries: 40
 
   redis:
+    logging: *logging
     image: redis:8.10.3-alpine
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
@@ -61,6 +71,7 @@ services:
       retries: 40
 
   victoriametrics:
+    logging: *logging
     image: victoriametrics/victoria-metrics:v1.155.0
     restart: unless-stopped
     command:
@@ -72,6 +83,7 @@ services:
       - vm-data:/storage
 
   victoriametrics-long:
+    logging: *logging
     image: victoriametrics/victoria-metrics:v1.155.0
     restart: unless-stopped
     command:
@@ -83,6 +95,7 @@ services:
       - vm-long-data:/storage
 
   victorialogs:
+    logging: *logging
     image: victoriametrics/victoria-logs:v1.53.0
     restart: unless-stopped
     command:
@@ -93,6 +106,7 @@ services:
       - vlogs-data:/vlogs
 
   tempo:
+    logging: *logging
     image: grafana/tempo:3.1.1
     restart: unless-stopped
     user: "0"
@@ -102,6 +116,7 @@ services:
       - tempo-data:/var/tempo
 
   clickhouse:
+    logging: *logging
     image: clickhouse/clickhouse-server:25.8.11.66
     restart: unless-stopped
     environment:
@@ -117,6 +132,7 @@ services:
   # Trial email: every message lands here, at <PUBLIC_APP_URL>/mailpit
   # (user "sentinel", MAILPIT_PASSWORD from .env).
   mailpit:
+    logging: *logging
     image: axllent/mailpit:v1.21.8
     restart: unless-stopped
     entrypoint: ["sh", "-c", "printf 'sentinel:%s\\n' \"$$MAILPIT_PASSWORD\" >/tmp/ui-auth && exec /mailpit --ui-auth-file /tmp/ui-auth"]
@@ -127,6 +143,7 @@ services:
 
   # Brings the schema up to date, then exits; the services wait for it.
   migrate:
+    logging: *logging
     image: *api_image
     command: ["alembic", "upgrade", "head"]
     environment:
@@ -136,6 +153,7 @@ services:
         condition: service_healthy
 
   api:
+    logging: *logging
     image: *api_image
     restart: unless-stopped
     environment: &api_env
@@ -180,6 +198,7 @@ services:
 
   # Reports, rollups, cleanup and agent rollouts.
   jobs:
+    logging: *logging
     image: *api_image
     restart: unless-stopped
     command: ["python", "-m", "app.jobs"]
@@ -193,6 +212,7 @@ services:
         condition: service_healthy
 
   ingest:
+    logging: *logging
     image: ${REGISTRY:-ghcr.io/alzywelzy}/sentinel-ingest:${SENTINEL_VERSION:-latest}
     restart: unless-stopped
     environment:
@@ -215,6 +235,7 @@ services:
         condition: service_healthy
 
   alerter:
+    logging: *logging
     image: ${REGISTRY:-ghcr.io/alzywelzy}/sentinel-alerter:${SENTINEL_VERSION:-latest}
     restart: unless-stopped
     environment:
@@ -240,6 +261,7 @@ services:
         condition: service_healthy
 
   web:
+    logging: *logging
     image: ${REGISTRY:-ghcr.io/alzywelzy}/sentinel-web:${SENTINEL_VERSION:-latest}
     restart: unless-stopped
     environment:
