@@ -33,6 +33,7 @@ Each of these is built and tested, and stays off until its setting is in `prod.e
 - **Status page updates and subscriptions:** post incident and maintenance updates from the app, and let visitors subscribe by email. Each address is confirmed first, and every email has an unsubscribe link.
 - **Google and GitHub sign-in:** optional per installation (each operator registers their own OAuth apps), with linking and unlinking under Your account.
 - **Phones:** the incident list, on-call and status pages are laid out for small screens, and `/now` is an at-a-glance view (also a shortcut on the installed app).
+- **Installers on real machines:** fresh Ubuntu, Windows Server and FreeBSD VMs with real nginx, PostgreSQL, MySQL, Redis and Docker; autoconfig sets them all up, and Windows ships its Event Log from the start.
 - **A one-command trial:** `deploy/quickstart/quickstart.sh` runs everything on one machine from the published images, on one port with no domain, with email in Mailpit (DEPLOYMENT.md, "Try it"). CI starts it, signs up and removes it.
 
 ## Next

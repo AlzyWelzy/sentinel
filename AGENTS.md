@@ -120,7 +120,7 @@ Each phase ends with something that runs. **Done means:** a stranger can open a 
 - [x] Product name Sentinel; three hostnames per installation: `APP_HOST` (app and `/api`), `INGEST_HOST`, `DOWNLOAD_HOST`. Links come from `PUBLIC_APP_URL`; installers from `PUBLIC_DOWNLOAD_URL`.
 - [x] Console stack, console env, sentinel gateway and Kuma files deleted; console keys removed from every env example.
 - [x] Ingest: 413 instead of a data-losing 400, per-token rate limits, timestamp window; VictoriaMetrics dedup; atomic spool writes (agent 0.9.0).
-- [x] **A hosted instance (live 2026-11-21, v0.10.0):** one VM with Docker Swarm, a Cloudflare Tunnel in front (no open web ports), SMTP through a provider, autoupdate every 15 minutes and nightly backups copied off the host. Self-hosters can use Caddy's own certificates instead (`deploy/stack.direct.yml`). GitHub Actions publishes with `GITHUB_TOKEN`.
+- [x] **A hosted instance (live 2026-11-21, v0.10.0):** one VM with Docker Swarm, a Cloudflare Tunnel in front (no open web ports), SMTP through a provider, autoupdate every 15 minutes and nightly backups copied off the host. Since 2026-12-14 a second node in another zone runs one of each two-replica service (DEPLOYMENT.md §11); the stores stay on the first. Self-hosters can use Caddy's own certificates instead (`deploy/stack.direct.yml`). GitHub Actions publishes with `GITHUB_TOKEN`.
 
 ### Phase 2: Own accounts and login
 
@@ -218,10 +218,17 @@ Each phase ends with something that runs. **Done means:** a stranger can open a 
 - A sign-up email, a not-reporting alert and its recovery delivered by the SMTP provider on the first attempt (to the provider's test inbox).
 - `install.sh` from the download host on the server itself; a public status page and badge; ClickHouse tables; backups made, restored as a check and copied off the host; autoupdate deploying releases on its own.
 
+### Verified live (the hosted instance, 2026-12-14, v0.14.1)
+
+- A real Gmail address: sign-up, a test email, and a not-reporting alert (about 4 min after the cut) and its recovery, all accepted by Resend; Web Push to a real Chrome (subscribed through FCM, the service worker showed the test notification).
+- Turnstile challenges a scripted browser and doesn't let a scripted click through (as intended): accounts for automation are made server-side.
+- Probes in five regions (us, eu, sg, jp, au) and a second app node: stopping Docker on it for 60s failed none of 97 health checks.
+- Installers on fresh cloud VMs with real services: Ubuntu 24.04 (autoconfig found nginx, PostgreSQL, MySQL, Redis and Docker; every plugin up), Windows Server (service, update and watchdog tasks, Event Log shipped, a test event in Logs as a warning, uninstall leaves nothing) and FreeBSD 14 (nginx, Redis, PostgreSQL). The Windows Event Log and FreeBSD PostgreSQL/nginx setups were broken and fixed by this test (0.15.0).
+
 ### Not verified here
 
-- Turnstile in a real browser sign-up, Web Push to a real browser, delivery to outside mailboxes other than the provider's test inbox, customers' own status page domains (needs `CF_API_TOKEN`).
-- The installers on BSD and Windows run in CI (`installers` workflow, against `deploy/testing/installer-stub`), not on customer-like machines with real services for autoconfig to find.
+- Delivery into outside inboxes beyond the provider accepting the message (nobody read the Gmail inbox from a script), customers' own status page domains (needs a Cloudflare for SaaS zone; off on the hosted instance), the Resend bounce webhook and AI summaries (no keys on the hosted instance).
+- OpenBSD and NetBSD installers on real machines (CI only), IPDR and Proxmox on real gear.
 
 ## Lessons from building it
 
@@ -241,6 +248,13 @@ Each phase ends with something that runs. **Done means:** a stranger can open a 
 
 - **Polling sign-in from a script trips the per-IP login limit** (30 per 10 minutes) for everyone behind that address: use one API token (`pgt_`) for automation.
 - **`gcloud alpha`/`beta` components install interactively** and hang in scripts: call the REST API with `gcloud auth print-access-token` instead.
+- **A swarm made with plain `docker swarm init` on a host with one interface may advertise 127.0.0.1:** a second node then joins, but its services can't resolve anything (overlay DNS fails) and the site serves 502s. `--force-new-cluster --advertise-addr` doesn't change the raft address; only leaving and re-initialising on the private address does (DEPLOYMENT.md §11). Check `docker node inspect self --format '{{.ManagerStatus.Addr}}'` before adding a node.
+- **Two replicas with start-first updates can both land on one node;** stop-first with a `spread: node.id` preference keeps them apart (`x-deploy-pair` in `deploy/stack.yml`). After a node returns, tasks stay where they are until the next deploy or `docker service update --force`.
+- **Ubuntu's Chromium is a snap and can't use chromedp's pipe:** browser checks fall back to a loopback debugging port (`agent/checks/browser.go`). CI on Ubuntu caught it; a Mac never shows it.
+- **BSD `su` takes different options than Linux's;** run commands as another user with `SysProcAttr.Credential` instead. Packages there live under `/usr/local/etc` (FreeBSD) and `/usr/pkg/etc` (NetBSD).
+- **An installer step that only runs on update isn't run at install:** Windows servers shipped no Event Log until their first update, because `install.ps1` never ran autoconfig. Real VMs found it; the CI stub couldn't.
+- **Playwright's default Chrome flags break Web Push** (`--disable-background-networking`, `--disable-component-update`, `--disable-field-trial-config`, `--use-mock-keychain`, `--password-store=basic`): pass them in `ignoreDefaultArgs` or `pushManager.subscribe` hangs.
+- **Cloudflare answers Python's urllib with 403** in front of the hosted instance; use curl, a browser or an API token from a normal client.
 
 ## Lessons from the production fleet
 
