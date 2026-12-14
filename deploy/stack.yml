@@ -392,6 +392,7 @@ configs:
     name: sentinel-clickhouse-${CLICKHOUSE_CONFIG:-v1}
     file: ./clickhouse/small.xml
   init_roles:
+    name: sentinel-init-roles-${INIT_ROLES:-v1}
     file: ./postgres/init-roles.sh
 
 volumes:

@@ -9,6 +9,13 @@ Agent 0.13.2.
 
 ### Fixed
 
+- **A change to Postgres's init script can't stop deploys:** its Swarm
+  config is named by its content like the others (`INIT_ROLES`, set by
+  autoupdate and in DEPLOYMENT.md); before, any edit made `docker stack
+  deploy` fail. The first deploy with this restarts Postgres once.
+- **A trial pinned to a release takes that release's files** (compose file,
+  Caddyfile, script) instead of main's, falling back to main for releases
+  from before the trial existed.
 - **Uninstalling takes back what autoconfig set up:** the status pages it
   wrote for nginx or Apache, Apache's status module if it turned it on, and
   the PostgreSQL role and MySQL user it created (never ones that existed

@@ -191,10 +191,20 @@ fetch() { # URL FILE
 	fi
 }
 # From the checkout this runs in, or else from GitHub at SENTINEL_REF (also
-# when the copy in the trial's folder runs, so updates bring new files).
+# when the copy in the trial's folder runs, so updates bring new files). A
+# trial pinned to a release takes that release's files first: main's could
+# expect newer images.
+pin=$version
+[ -n "$pin" ] || pin=$(sed -n 's/^SENTINEL_VERSION=//p' "$dir/.env" 2>/dev/null | tail -n 1)
+raw_pinned=
+if [ -z "${SENTINEL_REF:-}" ] && [ -z "${SENTINEL_RAW_URL:-}" ] && [ -n "$pin" ] && [ "$pin" != latest ]; then
+	raw_pinned=https://raw.githubusercontent.com/AlzyWelzy/sentinel/v${pin#v}/deploy/quickstart
+fi
 for f in compose.yml Caddyfile quickstart.sh; do
 	if [ -n "$here" ] && [ "$here" != "$dir" ] && [ -f "$here/$f" ]; then
 		cp "$here/$f" "$dir/$f"
+	elif [ -n "$raw_pinned" ] && fetch "$raw_pinned/$f" "$dir/$f.tmp" 2>/dev/null; then
+		mv "$dir/$f.tmp" "$dir/$f"
 	elif fetch "$RAW/$f" "$dir/$f.tmp" 2>/dev/null; then
 		mv "$dir/$f.tmp" "$dir/$f"
 	else

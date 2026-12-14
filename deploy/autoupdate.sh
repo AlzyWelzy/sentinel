@@ -66,7 +66,8 @@ deploy() {
 	RESTORE_CHECK="$(sha256sum postgres/restore-check.sh | cut -c1-8)"
 	CADDY_CONFIG="$(sha256sum "caddy/${CADDYFILE:-Caddyfile.tunnel}" | cut -c1-8)"
 	CLICKHOUSE_CONFIG="$(sha256sum clickhouse/small.xml | cut -c1-8)"
-	export TEMPO_CONFIG BACKUP_SCRIPT RESTORE_CHECK CADDY_CONFIG CLICKHOUSE_CONFIG
+	INIT_ROLES="$(sha256sum postgres/init-roles.sh | cut -c1-8)"
+	export TEMPO_CONFIG BACKUP_SCRIPT RESTORE_CHECK CADDY_CONFIG CLICKHOUSE_CONFIG INIT_ROLES
 	# stack.override.yml is the installation's own: releases never replace it.
 	set -- -c stack.yml
 	[ -f stack.override.yml ] && set -- "$@" -c stack.override.yml
@@ -113,7 +114,7 @@ rm -rf next
 missing=""
 # shellcheck disable=SC2016,SC2046 # the ${…:?} pattern is literal; the override is one word
 for v in $(cat stack.yml $([ -f stack.override.yml ] && echo stack.override.yml) | grep -o '\${[A-Z_]*:?}' | tr -d '${}:?' | sort -u); do
-	case $v in SENTINEL_VERSION | AGENT_VERSION | TEMPO_CONFIG | BACKUP_SCRIPT | RESTORE_CHECK | CADDY_CONFIG | CLICKHOUSE_CONFIG) continue ;; esac
+	case $v in SENTINEL_VERSION | AGENT_VERSION | TEMPO_CONFIG | BACKUP_SCRIPT | RESTORE_CHECK | CADDY_CONFIG | CLICKHOUSE_CONFIG | INIT_ROLES) continue ;; esac
 	grep -q "^$v=..*" prod.env || missing="$missing $v"
 done
 if [ -n "$missing" ]; then

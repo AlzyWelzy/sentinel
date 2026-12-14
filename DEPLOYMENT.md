@@ -221,6 +221,7 @@ export BACKUP_SCRIPT=$(sha256sum postgres/backup.sh | cut -c1-8)
 export RESTORE_CHECK=$(sha256sum postgres/restore-check.sh | cut -c1-8)
 export CADDY_CONFIG=$(sha256sum caddy/${CADDYFILE:-Caddyfile.tunnel} | cut -c1-8)
 export CLICKHOUSE_CONFIG=$(sha256sum clickhouse/small.xml | cut -c1-8)
+export INIT_ROLES=$(sha256sum postgres/init-roles.sh | cut -c1-8)
 docker stack deploy -c stack.yml $([ -f stack.override.yml ] && echo -c stack.override.yml) \
   --with-registry-auth sentinel
 
