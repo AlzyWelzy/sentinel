@@ -67,7 +67,7 @@ export function oauthErrorText(code: string, provider?: string | null): string {
     case "email_unverified":
       return `Your ${name} account has no verified email address. Verify one with ${name}, then try again.`;
     case "account_unverified":
-      return `An account with this email is waiting to be confirmed. Open the link we emailed you (or sign in with your password), then link ${name} from Your account.`;
+      return `An account with this email was started but never confirmed. If it's yours, reset its password from the sign-in page (that confirms the address), then continue with ${name} again.`;
     case "other_identity":
       return `The account with this email is linked to a different ${name} account.`;
     case "linked_elsewhere":

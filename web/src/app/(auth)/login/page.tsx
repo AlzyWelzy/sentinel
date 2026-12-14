@@ -7,6 +7,7 @@ import { Suspense, useEffect, useState } from "react";
 import { ProviderButtons } from "@/components/oauth-buttons";
 import { Button, Field, Input, Notice } from "@/components/ui";
 import { api, errorCode, errorText, setSession } from "@/lib/api/client";
+import { safeNext } from "@/lib/next-path";
 import { useSession } from "@/lib/session";
 
 function LoginForm() {
@@ -24,8 +25,7 @@ function LoginForm() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (status === "signed-in")
-      router.replace(next.startsWith("/") && !next.startsWith("//") ? next : "/overview");
+    if (status === "signed-in") router.replace(safeNext(next));
   }, [status, next, router]);
 
   async function submit(e: React.FormEvent) {

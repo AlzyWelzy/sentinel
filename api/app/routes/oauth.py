@@ -148,7 +148,11 @@ async def oauth_callback(
             return back()
         user_id, new = await oauth.resolve_user(identity, request)
         await oauth.park(pg_oauth or "", user_id, record.get("next"), new)
-        return back()
+        # The cookie dates from the start: a long stay at the provider
+        # would leave it too little time to finish (the two-factor code).
+        done = back()
+        _bind_browser(done, pg_oauth)
+        return done
     except oauth.OAuthError as exc:
         return back(exc.code)
     except HTTPException as exc:

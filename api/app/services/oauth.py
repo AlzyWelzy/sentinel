@@ -138,8 +138,16 @@ def app_url(path: str, **query: str) -> str:
 
 
 def safe_next(path: str | None) -> str | None:
-    """Only a path on this site: never another origin (//evil, /\\evil)."""
-    if not path or not path.startswith("/") or path.startswith("//") or "\\" in path:
+    """Only a path on this site: never another origin (//evil, /\\evil).
+    Browsers drop tabs and newlines from URLs, so /<tab>/evil is //evil:
+    no control characters at all."""
+    if (
+        not path
+        or not path.startswith("/")
+        or path.startswith("//")
+        or "\\" in path
+        or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in path)
+    ):
         return None
     return path[:500]
 
@@ -351,6 +359,22 @@ async def _audit(db: AsyncSession, request: Request, user, action: str, summary:
     )
 
 
+async def _invited(db: AsyncSession, email: str) -> bool:
+    """A live invitation waits for this address: closed sign-up still lets
+    the invited person make their account (the provider verified it)."""
+    return bool(
+        await db.scalar(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM tenant_members m "
+                "JOIN tenants t ON t.id = m.tenant_id "
+                "WHERE m.email = :e AND m.user_id IS NULL AND m.invite_hash IS NOT NULL "
+                "AND m.invite_expires_at > now() AND t.status = 'active')"
+            ),
+            {"e": email},
+        )
+    )
+
+
 async def resolve_user(identity: Identity, request: Request) -> tuple[uuid.UUID, bool]:
     """(the user this identity signs in, whether the account is new)."""
     provider = PROVIDERS[identity.provider]
@@ -403,7 +427,7 @@ async def resolve_user(identity: Identity, request: Request) -> tuple[uuid.UUID,
             await _tell_owner(db, user, identity)
             return user.id, False
 
-        if not settings.SIGNUP_ENABLED:
+        if not settings.SIGNUP_ENABLED and not await _invited(db, identity.email):
             raise OAuthError("signup_closed")
         try:
             await ratelimit.hit("signup-ip", ratelimit.client_ip(request), 10, 3600)

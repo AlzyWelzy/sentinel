@@ -20,7 +20,7 @@ from app.db import ServiceSession
 from app.main import app
 from app.services import oauth
 
-from .conftest import TEST_PASSWORD, ensure_user
+from .conftest import TEST_PASSWORD, emailed_token, ensure_user
 
 CSRF = {"X-Requested-With": "sentinel"}
 
@@ -454,3 +454,155 @@ async def test_people_without_a_password_can_ask_for_one(client, providers):
             )
         )
     assert kinds == ["reset_password"]
+
+
+def test_next_is_a_path_on_this_site_only():
+    assert oauth.safe_next("/invite?token=abc") == "/invite?token=abc"
+    assert oauth.safe_next("/logs?q=disk full") == "/logs?q=disk full"
+    # Browsers drop tabs and newlines in URLs: these are //evil.example.com.
+    for path in (
+        "/\t/evil.example.com",
+        "/\n/evil.example.com",
+        "/\r/evil.example.com",
+        "/\\evil.example.com",
+        "//evil.example.com",
+        "https://evil.example.com",
+        "/\x00x",
+        "/\x7fx",
+    ):
+        assert oauth.safe_next(path) is None, repr(path)
+
+
+async def test_a_next_with_a_tab_does_not_leave_the_site(client, providers):
+    await sign_in_with(client, providers, "google", "/\t/evil.example.com")
+    assert (await complete(client)).json()["next"] == "/invitations"
+
+
+async def test_the_callback_gives_the_browser_time_to_finish(client, providers):
+    # A long stay at the provider (making an account, its own two-factor)
+    # must still leave time to finish here: the cookie is renewed.
+    url = await go_to_provider(client, "google")
+    code, state = providers.authorize(url)
+    browser_secret = client.cookies.get("pg_oauth")
+    r = await client.get("/auth/oauth/google/callback", params={"code": code, "state": state})
+    assert landed(r) == ("/oauth", {})
+    cookie = r.headers["set-cookie"]
+    assert f"pg_oauth={browser_secret}" in cookie and f"Max-Age={oauth.FLOW_TTL}" in cookie
+    assert "Path=/auth/oauth" in cookie and "HttpOnly" in cookie
+    assert (await complete(client)).status_code == 200
+
+
+async def _passwordless(client, providers) -> tuple[dict, dict]:
+    await sign_in_with(client, providers, "google")
+    session = (await complete(client)).json()
+    assert not session["user"]["has_password"]
+    return session, bearer(session)
+
+
+async def test_accounts_without_a_password_are_told_to_set_one(client, providers):
+    session, h = await _passwordless(client, providers)
+    uid = session["user"]["id"]
+    # Two-factor can be turned on without a password...
+    secret = (await client.post("/auth/totp/setup", headers=h)).json()["secret"]
+    r = await client.post("/auth/totp/enable", json={"code": pyotp.TOTP(secret).now()}, headers=h)
+    assert r.status_code == 200
+    # ...but what asks for one says there isn't one, not that it's wrong.
+    attempts = [
+        ("/auth/me/delete", {"password": "anything at all"}),
+        ("/auth/totp/disable", {"password": "anything", "code": pyotp.TOTP(secret).now()}),
+        ("/auth/totp/recovery-codes", {"password": "anything", "code": pyotp.TOTP(secret).now()}),
+        ("/auth/password/change", {"current_password": "x", "new_password": "new password 1"}),
+    ]
+    for path, body in attempts:
+        r = await client.post(path, json=body, headers=h)
+        assert r.status_code == 409, (path, r.text)
+        assert r.json()["detail"]["code"] == "no_password", path
+    async with ServiceSession() as db:
+        assert await db.scalar(text("SELECT count(*) FROM users WHERE id = :u"), {"u": uid}) == 1
+    # Once the emailed link sets one, deleting works (and takes the links with it).
+    assert (await client.post("/auth/password/set-link", headers=h)).status_code == 202
+    token = await emailed_token(session["user"]["email"], "reset_password")
+    r = await client.post("/auth/password/reset", json={"token": token, "password": TEST_PASSWORD})
+    assert r.status_code == 204
+    async with browser() as other:
+        await sign_in_with(other, providers, "google")
+        again = (await complete(other, pyotp.TOTP(secret).now())).json()
+        r = await other.post(
+            "/auth/me/delete", json={"password": TEST_PASSWORD}, headers=bearer(again)
+        )
+        assert r.status_code == 204, r.text
+    assert await identities_of(session["user"]["email"]) == []
+
+
+async def test_password_guesses_do_not_lock_out_an_account_without_one(client, providers):
+    session, h = await _passwordless(client, providers)
+    email, uid = session["user"]["email"], session["user"]["id"]
+    secret = (await client.post("/auth/totp/setup", headers=h)).json()["secret"]
+    await client.post("/auth/totp/enable", json={"code": pyotp.TOTP(secret).now()}, headers=h)
+    # Someone types passwords at the address: none can work, none count.
+    for _ in range(7):
+        r = await client.post("/auth/login", json={"email": email, "password": "guess 123456"})
+        assert r.status_code == 401
+    async with ServiceSession() as db:
+        row = (
+            await db.execute(
+                text("SELECT failed_logins, locked_until FROM users WHERE id = :u"), {"u": uid}
+            )
+        ).one()
+    assert (row.failed_logins, row.locked_until) == (0, None)
+    # The owner still gets in with Google and their code.
+    async with browser() as other:
+        await sign_in_with(other, providers, "google")
+        assert (await complete(other, pyotp.TOTP(secret).now())).status_code == 200
+
+
+async def test_closed_sign_up_still_lets_invited_people_sign_up(
+    client, providers, monkeypatch, alice
+):
+    monkeypatch.setattr(settings, "SIGNUP_ENABLED", False)
+    invited = providers.google["email"]
+    r = await alice.request("POST", "/v1/members", json={"email": invited, "role": "viewer"})
+    assert r.status_code == 201, r.text
+    await sign_in_with(client, providers, "google", "/invite?token=x")
+    session = (await complete(client)).json()
+    assert session["user"]["email"] == invited
+    pending = (await client.get("/auth/invitations/pending", headers=bearer(session))).json()
+    assert [p["id"] for p in pending] == [r.json()["id"]]
+    # Someone not invited still can't.
+    providers.google = providers.google | {"sub": uuid.uuid4().hex, "email": "nobody@example.com"}
+    async with browser() as other:
+        assert (await sign_in_with(other, providers, "google"))[1]["error"] == "signup_closed"
+
+
+async def test_a_provider_address_in_another_case_finds_the_account(client, providers):
+    uid = str(uuid.uuid4())
+    await ensure_user(uid, providers.google["email"])
+    providers.google["email"] = f"  {providers.google['email'].upper()} "
+    await sign_in_with(client, providers, "google")
+    assert (await complete(client)).json()["user"]["id"] == uid
+
+
+async def test_linking_a_second_account_at_the_same_provider_is_refused(client, providers):
+    session, h = await _passwordless(client, providers)
+    r = await client.post("/auth/oauth/github/link", headers=h)
+    assert (await come_back(client, providers, "github", r.json()["authorize_url"]))[1] == {
+        "linked": "github"
+    }
+    # The same GitHub account again: nothing changes.
+    r = await client.post("/auth/oauth/github/link", headers=h)
+    assert (await come_back(client, providers, "github", r.json()["authorize_url"]))[1] == {
+        "linked": "github"
+    }
+    # Another GitHub account: unlink the first one before.
+    providers.github_user = providers.github_user | {"id": providers.github_user["id"] + 1}
+    r = await client.post("/auth/oauth/github/link", headers=h)
+    path, query = await come_back(client, providers, "github", r.json()["authorize_url"])
+    assert path == "/settings" and query["oauth_error"] == "already_linked"
+    assert len(await identities_of(session["user"]["email"])) == 2
+
+
+async def test_a_provider_error_without_a_state_says_cancelled(client, providers):
+    r = await client.get("/auth/oauth/github/callback", params={"error": "access_denied"})
+    assert landed(r) == ("/oauth", {"error": "denied", "provider": "github"})
+    r = await client.get("/auth/oauth/nope/callback", params={"code": "x", "state": "y"})
+    assert landed(r)[1]["error"] == "off"

@@ -72,6 +72,20 @@ def check_password_rules(password: str) -> None:
         )
 
 
+def _require_password(user) -> None:
+    """Accounts made with Google or GitHub have no password until their
+    owner sets one: say so, rather than that the password typed is wrong."""
+    if user is not None and user.password_hash is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "no_password",
+                "message": "Your account has no password yet. Set one first "
+                "(Your account → Password), then try again.",
+            },
+        )
+
+
 def user_out(row) -> dict:
     return {
         "id": str(row.id),
@@ -249,7 +263,10 @@ async def sign_in(
             check_lock(user)
         ok = native.check_password(user.password_hash if user else None, password)
         if user is None or not ok:
-            if user is not None:
+            # An account without a password can't be guessed into; counting
+            # attempts would only let anyone lock its owner out of signing in
+            # with their provider (which checks the lock for two-factor).
+            if user is not None and user.password_hash is not None:
                 await _failed(user)
             raise _unauthorized("Wrong email or password")
         if user.disabled_at is not None:
@@ -507,6 +524,7 @@ async def change_password(user_id: str, current: str, new: str) -> None:
     check_password_rules(new)
     async with ServiceSession() as db, db.begin():
         user = await _user_by_id(db, user_id)
+        _require_password(user)
         if user is None or not native.check_password(user.password_hash, current):
             raise HTTPException(status_code=400, detail="Your current password isn't right")
         await _set_password(db, user.id, new)
@@ -591,6 +609,7 @@ async def totp_recovery_regenerate(user_id: str, password: str, code: str) -> li
         user = await _user_by_id(db, user_id)
         if user.totp_enabled_at is None:
             raise HTTPException(status_code=409, detail="Two-factor sign-in is off")
+        _require_password(user)
         if not native.check_password(user.password_hash, password) or not _totp_ok(
             user.totp_secret, code
         ):
@@ -630,6 +649,7 @@ async def totp_disable(user_id: str, password: str, code: str) -> None:
         user = await _user_by_id(db, user_id)
         if user.totp_enabled_at is None:
             return
+        _require_password(user)
         if not native.check_password(user.password_hash, password) or not (
             _totp_ok(user.totp_secret, code) or await _use_recovery_code(db, user.id, code)
         ):
@@ -655,6 +675,7 @@ async def delete_account(user_id: str, password: str) -> None:
 
     async with ServiceSession() as db, db.begin():
         user = await _user_by_id(db, user_id)
+        _require_password(user)
         if user is None or not native.check_password(user.password_hash, password):
             raise HTTPException(status_code=400, detail="Your password isn't right")
         owned = (

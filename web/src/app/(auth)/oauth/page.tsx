@@ -6,11 +6,8 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 
 import { Button, Field, Input, Loading, Notice } from "@/components/ui";
 import { errorCode, errorText, setSession } from "@/lib/api/client";
+import { safeNext } from "@/lib/next-path";
 import { completeSignIn, oauthErrorText } from "@/lib/oauth";
-
-function safe(next: string): string {
-  return next.startsWith("/") && !next.startsWith("//") ? next : "/overview";
-}
 
 /** Where a provider sign-in lands: it finishes here, asking for the
  * two-factor code when the account has one. */
@@ -34,7 +31,7 @@ function Finish() {
       setBusy(false);
       if (data) {
         setSession(data);
-        router.replace(safe(data.next));
+        router.replace(safeNext(data.next));
         return;
       }
       const c = errorCode(error);

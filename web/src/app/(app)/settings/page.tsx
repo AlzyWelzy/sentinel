@@ -331,7 +331,17 @@ export default function AccountPage() {
               <Button onClick={() => setCodes(null)}>I&apos;ve saved them</Button>
             </div>
           )}
-          {u.totp_enabled ? (
+          {u.totp_enabled && !u.has_password ? (
+            <div className="space-y-3">
+              <p className="text-sm text-ink-2">
+                {u.recovery_codes_left} recovery code{u.recovery_codes_left === 1 ? "" : "s"} left.
+                Turning it off or getting new recovery codes asks for your password: set one first.
+              </p>
+              <Button onClick={() => setLink.mutate()} loading={setLink.isPending}>
+                Email me a link to set one
+              </Button>
+            </div>
+          ) : u.totp_enabled ? (
             <form
               className="space-y-3"
               onSubmit={(e) => {
@@ -444,31 +454,44 @@ export default function AccountPage() {
           )}
         </Card>
         <Card title="Delete your account" className="lg:col-span-2">
-          <form
-            className="flex flex-wrap items-end gap-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (confirm("Delete your account? This can't be undone.")) deleteAccount.mutate();
-            }}
-          >
-            <p className="w-full text-sm text-ink-2">
-              Deletes your account, and the organisations only you are in with all their data.
-              Organisations with other members must be handed to one of them first.
-            </p>
-            <div className="min-w-64 flex-1">
-              <Field label="Password">
-                <Input
-                  type="password"
-                  required
-                  value={deletePw}
-                  onChange={(e) => setDeletePw(e.target.value)}
-                />
-              </Field>
+          {u.has_password ? (
+            <form
+              className="flex flex-wrap items-end gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (confirm("Delete your account? This can't be undone.")) deleteAccount.mutate();
+              }}
+            >
+              <p className="w-full text-sm text-ink-2">
+                Deletes your account, and the organisations only you are in with all their data.
+                Organisations with other members must be handed to one of them first.
+              </p>
+              <div className="min-w-64 flex-1">
+                <Field label="Password">
+                  <Input
+                    type="password"
+                    required
+                    value={deletePw}
+                    onChange={(e) => setDeletePw(e.target.value)}
+                  />
+                </Field>
+              </div>
+              <Button type="submit" variant="danger" loading={deleteAccount.isPending}>
+                Delete account
+              </Button>
+            </form>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-sm text-ink-2">
+                Deletes your account, and the organisations only you are in with all their data.
+                Deleting asks for your password, and your account doesn&apos;t have one yet: set one
+                first.
+              </p>
+              <Button onClick={() => setLink.mutate()} loading={setLink.isPending}>
+                Email me a link to set one
+              </Button>
             </div>
-            <Button type="submit" variant="danger" loading={deleteAccount.isPending}>
-              Delete account
-            </Button>
-          </form>
+          )}
         </Card>
       </div>
     </>

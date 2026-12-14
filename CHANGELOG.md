@@ -3,6 +3,31 @@
 Sentinel's releases. Agent versions are separate (`agent/VERSION`) and noted
 where they change.
 
+## Unreleased
+
+### Fixed
+
+- **Signing in can't send you to another site:** a `next` address with a
+  tab, newline or other control character (`/<tab>/evil.example.com`, which
+  browsers read as `//evil.example.com`) is dropped by the API and the web
+  app, and the password sign-in page now refuses `/\evil` too.
+- **A long stay at Google or GitHub still finishes:** the callback renews
+  the sign-in cookie, so the time to finish (and type a two-factor code)
+  no longer runs out ten minutes after starting.
+- **Accounts made with a provider are told to set a password** when
+  deleting the account, turning off two-factor, renewing recovery codes or
+  changing the password asks for one (409 `no_password`), instead of "your
+  password isn't right"; Your account offers the link to set one there.
+- **Password guesses don't lock out an account that has no password:** they
+  could never succeed, and the lock kept its owner from signing in with
+  their provider when two-factor was on.
+- **Closed sign-up still lets invited people sign up with a provider:** with
+  `SIGNUP_ENABLED=false`, a verified provider address that has a live
+  invitation may make its account.
+- **An unconfirmed account with your address points you to a password
+  reset**, not the confirmation link, so a password someone else chose for
+  it stops working.
+
 ## 0.15.0, 2026-12-14
 
 ### Added
