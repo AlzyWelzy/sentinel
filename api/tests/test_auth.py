@@ -66,6 +66,40 @@ async def test_unverified_accounts_cannot_sign_in(client):
     assert r.status_code == 403 and r.json()["detail"]["code"] == "email_unverified"
 
 
+async def test_a_squatter_who_signed_up_first_does_not_keep_a_way_in(client):
+    """Someone signs up with another person's address and never confirms it.
+    When the owner signs up and follows their link, the squatter's password
+    must not open the account (it used to: the first password was kept)."""
+    email = new_email()
+    squatter = "the squatter's password"
+    await client.post("/auth/signup", json={"email": email, "password": squatter})
+    await client.post("/auth/signup", json={"email": email, "password": PASSWORD})
+    # The squatter asks for the link to be sent again: still the owner's password.
+    r = await client.post("/auth/verify/resend", json={"email": email})
+    assert r.status_code == 202, r.text
+    r = await client.post(
+        "/auth/verify", json={"token": await emailed_token(email, "verify_email")}
+    )
+    assert r.status_code == 200, r.text
+    r = await client.post("/auth/login", json={"email": email, "password": squatter})
+    assert r.status_code == 401
+    r = await client.post("/auth/login", json={"email": email, "password": PASSWORD})
+    assert r.status_code == 200, r.text
+
+
+async def test_an_old_verify_link_does_not_change_a_confirmed_password(client):
+    email = new_email()
+    await client.post("/auth/signup", json={"email": email, "password": "the first password"})
+    first_link = await emailed_token(email, "verify_email")
+    await client.post("/auth/signup", json={"email": email, "password": PASSWORD})
+    await client.post("/auth/verify", json={"token": await emailed_token(email, "verify_email")})
+    # The earlier link was replaced, and couldn't set its password anyway.
+    r = await client.post("/auth/verify", json={"token": first_link})
+    assert r.status_code == 400
+    r = await client.post("/auth/login", json={"email": email, "password": PASSWORD})
+    assert r.status_code == 200, r.text
+
+
 async def test_sign_up_does_not_reveal_existing_accounts(client):
     email = new_email()
     await sign_up_and_verify(client, email)

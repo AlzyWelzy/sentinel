@@ -113,8 +113,14 @@ async def _user_by_id(db: AsyncSession, user_id: str | uuid.UUID):
 
 
 async def _new_link_token(
-    db: AsyncSession, user_id: uuid.UUID, purpose: str, ttl: timedelta
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    purpose: str,
+    ttl: timedelta,
+    password_hash: str | None = None,
 ) -> str:
+    """password_hash: for a verification link, the password chosen with the
+    sign-up it confirms (following the link sets it)."""
     # One live link per purpose: a new one replaces any earlier.
     await db.execute(
         text(
@@ -126,21 +132,28 @@ async def _new_link_token(
     token = native.new_opaque_token()
     await db.execute(
         text(
-            "INSERT INTO auth_tokens (user_id, purpose, token_hash, expires_at) "
-            "VALUES (:u, :p, :h, :x)"
+            "INSERT INTO auth_tokens (user_id, purpose, token_hash, expires_at, password_hash) "
+            "VALUES (:u, :p, :h, :x, :ph)"
         ),
-        {"u": user_id, "p": purpose, "h": native.hash_token(token), "x": _now() + ttl},
+        {
+            "u": user_id,
+            "p": purpose,
+            "h": native.hash_token(token),
+            "x": _now() + ttl,
+            "ph": password_hash,
+        },
     )
     return token
 
 
 async def _use_link_token(db: AsyncSession, token: str, purpose: str):
+    """The link's row (user_id, password_hash), marked used."""
     row = (
         await db.execute(
             text(
                 "UPDATE auth_tokens SET used_at = now() "
                 "WHERE token_hash = :h AND purpose = :p AND used_at IS NULL AND expires_at > now() "
-                "RETURNING user_id"
+                "RETURNING user_id, password_hash"
             ),
             {"h": native.hash_token(token), "p": purpose},
         )
@@ -150,7 +163,7 @@ async def _use_link_token(db: AsyncSession, token: str, purpose: str):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="This link has expired or was already used. Ask for a new one.",
         )
-    return row.user_id
+    return row
 
 
 async def _sync_superadmin(db: AsyncSession, user) -> bool:
@@ -201,7 +214,12 @@ async def sign_up(email: str, password: str, name: str | None) -> None:
         existing = await _user_by_email(db, email)
         if existing is not None:
             if existing.email_verified_at is None:
-                token = await _new_link_token(db, existing.id, "verify", VERIFY_TTL)
+                # Never confirmed: the first sign-up may not have been the
+                # address's owner. This link carries the new password, so
+                # whoever has the inbox decides it (the first one is dropped).
+                token = await _new_link_token(
+                    db, existing.id, "verify", VERIFY_TTL, native.hash_password(password)
+                )
                 await account_emails.verify_email(db, email, existing.name, token)
             else:
                 await account_emails.already_registered(db, email, existing.name)
@@ -230,20 +248,31 @@ async def resend_verification(email: str) -> None:
         user = await _user_by_email(db, email)
         if user is None or user.email_verified_at is not None:
             return
-        token = await _new_link_token(db, user.id, "verify", VERIFY_TTL)
+        # Keep the password the latest sign-up chose (see sign_up).
+        pending = await db.scalar(
+            text(
+                "SELECT password_hash FROM auth_tokens WHERE user_id = :u AND purpose = 'verify' "
+                "AND used_at IS NULL AND expires_at > now() ORDER BY created_at DESC LIMIT 1"
+            ),
+            {"u": user.id},
+        )
+        token = await _new_link_token(db, user.id, "verify", VERIFY_TTL, pending)
         await account_emails.verify_email(db, user.email, user.name, token)
 
 
 async def verify_email(token: str, ip: str | None, ua: str | None) -> SignedIn:
     """Following the link proves the address and signs the user in."""
     async with ServiceSession() as db, db.begin():
-        user_id = await _use_link_token(db, token, "verify")
+        link = await _use_link_token(db, token, "verify")
+        user_id = link.user_id
         await db.execute(
             text(
-                "UPDATE users SET email_verified_at = COALESCE(email_verified_at, now()), "
+                "UPDATE users SET password_hash = CASE WHEN email_verified_at IS NULL "
+                "AND CAST(:ph AS text) IS NOT NULL THEN :ph ELSE password_hash END, "
+                "email_verified_at = COALESCE(email_verified_at, now()), "
                 "updated_at = now() WHERE id = :u"
             ),
-            {"u": user_id},
+            {"u": user_id, "ph": link.password_hash},
         )
         user = await _user_by_id(db, user_id)
         if user.disabled_at is not None:
@@ -509,7 +538,7 @@ async def reset_password(token: str, password: str) -> None:
     link also proves the address."""
     check_password_rules(password)
     async with ServiceSession() as db, db.begin():
-        user_id = await _use_link_token(db, token, "reset")
+        user_id = (await _use_link_token(db, token, "reset")).user_id
         await _set_password(db, user_id, password)
         await db.execute(
             text(

@@ -7,6 +7,12 @@ where they change.
 
 ### Fixed
 
+- **Signing up first with someone else's address no longer keeps a way
+  in:** signing up again with an address that was never confirmed used to
+  send a new link but keep the first sign-up's password, so a squatter could
+  sign in once the owner confirmed. Each confirmation link now carries the
+  password chosen with it (resending keeps the latest), and following it
+  sets that password. Migration 0046 adds `auth_tokens.password_hash`.
 - **Signing in can't send you to another site:** a `next` address with a
   tab, newline or other control character (`/<tab>/evil.example.com`, which
   browsers read as `//evil.example.com`) is dropped by the API and the web
