@@ -275,7 +275,8 @@ be up.
 2. If the first node was set up with `docker swarm init` and no address,
    `docker info --format '{{.Swarm.NodeAddr}}'` may print `127.0.0.1`, and
    nothing can join it. Move it to its private address; services, configs
-   and volumes stay as they are (take a dump first all the same):
+   and volumes stay as they are, but every task restarts, so the app is
+   offline for a minute or two (take a dump first all the same):
 
    ```sh
    docker swarm init --force-new-cluster --advertise-addr <private IP>
