@@ -52,6 +52,11 @@ Agent 0.13.2.
   to running without the sandbox and keep doing so until the agent
   restarted. Only a sandboxed start that Chromium refuses (it exits, as
   under Ubuntu 24.04's AppArmor) leads there now.
+- **`install.sh --traps` works when run without root:** the script re-runs
+  itself through sudo or doas and dropped `--traps`, `--evidence` and
+  `--no-traps` on the way, so the agent couldn't bind UDP 162 or syslog's
+  514/601. A CI check (`deploy/testing/installer-elevate-check.sh`) now
+  checks every option reaches the root run.
 
 ## 0.15.0, 2026-12-14
 

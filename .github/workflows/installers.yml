@@ -41,6 +41,10 @@ jobs:
           CGO_ENABLED=0 go build -ldflags "-X main.version=$v" -o dist/sentinel-agent-linux-amd64 ./agent
           (cd dist && sha256sum sentinel-agent-linux-amd64 > sentinel-agent-linux-amd64.sha256)
           go build -o stub ./deploy/testing/installer-stub
+      - name: Options reach the root run when install.sh elevates itself
+        run: |
+          docker run --rm --user 1000 -v "$PWD:/src:ro" alpine:3 \
+            sh /src/deploy/testing/installer-elevate-check.sh /src/api/app/install.sh
       - name: Install, check, uninstall
         run: |
           ./stub -dist dist -scripts api/app -version "$(cat agent/VERSION)" > stub.log 2>&1 &

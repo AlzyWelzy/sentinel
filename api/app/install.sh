@@ -97,6 +97,8 @@ if [ "$(id -u)" -ne 0 ]; then
     [ "$AUTO" = 1 ] || set -- "$@" --no-autoconfig
     [ "$UNINSTALL" = 1 ] && set -- "$@" --uninstall
     [ "$KEEP_CONFIG" = 1 ] && set -- "$@" --keep-config
+    [ "$TRAPS" = 1 ] && set -- "$@" --traps
+    [ "$TRAPS" = 0 ] && set -- "$@" --no-traps
     rc=0
     "$elevate" sh "$self" "$@" || rc=$?
     rm -f "$self"
