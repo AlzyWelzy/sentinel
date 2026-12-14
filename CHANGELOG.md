@@ -7,6 +7,11 @@ where they change.
 
 ### Fixed
 
+- **A sign-in cookie planted from a sibling subdomain can't hand over a
+  Google or GitHub sign-in:** the callback parks the signed-in user under a
+  fresh secret it makes (`pg_oauth_done`), not the long-lived browser
+  cookie someone else could have set, and that fresh one gets the full ten
+  minutes to finish.
 - **Signing up first with someone else's address no longer keeps a way
   in:** signing up again with an address that was never confirmed used to
   send a new link but keep the first sign-up's password, so a squatter could

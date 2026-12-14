@@ -483,12 +483,28 @@ async def test_the_callback_gives_the_browser_time_to_finish(client, providers):
     # must still leave time to finish here: the cookie is renewed.
     url = await go_to_provider(client, "google")
     code, state = providers.authorize(url)
-    browser_secret = client.cookies.get("pg_oauth")
     r = await client.get("/auth/oauth/google/callback", params={"code": code, "state": state})
     assert landed(r) == ("/oauth", {})
     cookie = r.headers["set-cookie"]
-    assert f"pg_oauth={browser_secret}" in cookie and f"Max-Age={oauth.FLOW_TTL}" in cookie
+    assert "pg_oauth_done=" in cookie and f"Max-Age={oauth.FLOW_TTL}" in cookie
     assert "Path=/auth/oauth" in cookie and "HttpOnly" in cookie
+    assert (await complete(client)).status_code == 200
+
+
+async def test_a_planted_browser_cookie_does_not_hand_over_the_sign_in(client, providers):
+    # Someone who set pg_oauth from a sibling subdomain knows its value. The
+    # sign-in finishes under a secret the callback makes, so that value
+    # can't finish it from another browser.
+    planted = "p" * 40
+    client.cookies.set("pg_oauth", planted, path="/auth/oauth")
+    url = await go_to_provider(client, "google")
+    code, state = providers.authorize(url)
+    r = await client.get("/auth/oauth/google/callback", params={"code": code, "state": state})
+    assert landed(r) == ("/oauth", {})
+    async with browser() as attacker:
+        attacker.cookies.set("pg_oauth", planted, path="/auth/oauth")
+        r = await attacker.post("/auth/oauth/complete", json={}, headers=CSRF)
+        assert r.status_code == 400, r.text
     assert (await complete(client)).status_code == 200
 
 

@@ -9242,7 +9242,7 @@ export interface operations {
             header?: never;
             path?: never;
             cookie?: {
-                pg_oauth?: string | null;
+                pg_oauth_done?: string | null;
             };
         };
         requestBody: {

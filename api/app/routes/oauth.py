@@ -4,6 +4,12 @@ The browser-binding cookie (pg_oauth) is httpOnly and SameSite=Lax, so it
 comes back on the provider's top-level redirect to the callback; it's
 scoped to /auth/oauth and lasts ten minutes. Starting and completing need
 the X-Requested-With header, like every other cookie-reading endpoint.
+
+pg_oauth is kept across flows (two tabs signing in at once), so a value
+planted from a sibling subdomain would survive into a flow. That only
+binds the start: the callback parks the signed-in user under a fresh
+secret it makes there (pg_oauth_done), which nobody else can know, and
+completing reads that one.
 """
 
 from datetime import datetime
@@ -26,6 +32,7 @@ from app.services import accounts, oauth, ratelimit
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 BROWSER_COOKIE = "pg_oauth"
+DONE_COOKIE = "pg_oauth_done"
 
 
 def _cookie_path() -> str:
@@ -147,11 +154,20 @@ async def oauth_callback(
             await oauth.link(record["user_id"], identity, request)
             return back()
         user_id, new = await oauth.resolve_user(identity, request)
-        await oauth.park(pg_oauth or "", user_id, record.get("next"), new)
-        # The cookie dates from the start: a long stay at the provider
-        # would leave it too little time to finish (the two-factor code).
+        # Parked under a secret made now (see the module docstring), with
+        # the full time to finish however long the provider took.
+        finish = oauth.new_browser_secret()
+        await oauth.park(finish, user_id, record.get("next"), new)
         done = back()
-        _bind_browser(done, pg_oauth)
+        done.set_cookie(
+            DONE_COOKIE,
+            finish,
+            max_age=oauth.FLOW_TTL,
+            path=_cookie_path(),
+            httponly=True,
+            secure=settings.COOKIE_SECURE,
+            samesite="lax",
+        )
         return done
     except oauth.OAuthError as exc:
         return back(exc.code)
@@ -174,7 +190,7 @@ async def oauth_complete(
     body: OAuthCompleteIn,
     request: Request,
     response: Response,
-    pg_oauth: Annotated[str | None, Cookie()] = None,
+    pg_oauth_done: Annotated[str | None, Cookie()] = None,
 ) -> OAuthSessionOut:
     """Finish signing in with a provider in the browser it came back to;
     401 totp_required asks for the two-factor code."""
@@ -182,11 +198,12 @@ async def oauth_complete(
     ip = ratelimit.client_ip(request)
     await ratelimit.hit("oauth-complete-ip", ip, 30, 600)
     s, next_path = await oauth.complete(
-        pg_oauth, body.totp_code, ip, request.headers.get("user-agent")
+        pg_oauth_done, body.totp_code, ip, request.headers.get("user-agent")
     )
-    response.delete_cookie(
-        BROWSER_COOKIE, path=_cookie_path(), secure=settings.COOKIE_SECURE, httponly=True
-    )
+    for name in (BROWSER_COOKIE, DONE_COOKIE):
+        response.delete_cookie(
+            name, path=_cookie_path(), secure=settings.COOKIE_SECURE, httponly=True
+        )
     session = _signed_in(response, s)
     return OAuthSessionOut(**session.model_dump(), next=next_path)
 
