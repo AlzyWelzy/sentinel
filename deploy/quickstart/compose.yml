@@ -1,0 +1,260 @@
+# Try Sentinel on one machine: plain `docker compose`, the published images,
+# one port, no domain and no TLS. quickstart.sh writes .env next to this file
+# (secrets, version, URLs) and copies postgres/, tempo/ and clickhouse/ from
+# the api image, then runs `docker compose up -d` here.
+#
+# For trying Sentinel, not for production: no backups, plain HTTP, and email
+# goes to Mailpit instead of anyone's inbox. DEPLOYMENT.md runs the real thing.
+#
+# Only Caddy publishes a port. It serves the web app, the API (/api), ingest
+# (/v1, /push), installers and agent binaries (/install.sh, /install.ps1,
+# /agent) and Mailpit (/mailpit) on one origin.
+#
+# Changes of your own go in compose.override.yml: quickstart.sh replaces this
+# file on every run, and docker compose reads the override after it.
+name: sentinel-trial
+
+x-image: &api_image ${REGISTRY:-ghcr.io/alzywelzy}/sentinel-api:${SENTINEL_VERSION:-latest}
+x-app-db: &app_db postgresql+asyncpg://sentinel_app:${SENTINEL_APP_PASSWORD:?run quickstart.sh}@postgres:5432/sentinel
+x-service-db: &service_db_py postgresql+asyncpg://sentinel_service:${SENTINEL_SERVICE_PASSWORD:?run quickstart.sh}@postgres:5432/sentinel
+x-service-db-go: &service_db_go postgres://sentinel_service:${SENTINEL_SERVICE_PASSWORD:?run quickstart.sh}@postgres:5432/sentinel
+
+services:
+  caddy:
+    image: caddy:2.8.4-alpine
+    restart: unless-stopped
+    ports:
+      - "${SENTINEL_BIND:-127.0.0.1}:${SENTINEL_PORT:-80}:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [api, web, ingest, mailpit]
+
+  postgres:
+    image: postgres:18.6-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sentinel
+      POSTGRES_USER: sentinel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run quickstart.sh}
+      SENTINEL_APP_PASSWORD: ${SENTINEL_APP_PASSWORD:?run quickstart.sh}
+      SENTINEL_SERVICE_PASSWORD: ${SENTINEL_SERVICE_PASSWORD:?run quickstart.sh}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentinel -d sentinel"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  redis:
+    image: redis:8.10.3-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.155.0
+    restart: unless-stopped
+    command:
+      - -storageDataPath=/storage
+      - -dedup.minScrapeInterval=1ms
+      - -retentionPeriod=30d
+      - -httpListenAddr=:8428
+    volumes:
+      - vm-data:/storage
+
+  victoriametrics-long:
+    image: victoriametrics/victoria-metrics:v1.155.0
+    restart: unless-stopped
+    command:
+      - -storageDataPath=/storage
+      - -dedup.minScrapeInterval=1ms
+      - -retentionPeriod=1y
+      - -httpListenAddr=:8428
+    volumes:
+      - vm-long-data:/storage
+
+  victorialogs:
+    image: victoriametrics/victoria-logs:v1.53.0
+    restart: unless-stopped
+    command:
+      - -storageDataPath=/vlogs
+      - -retentionPeriod=7d
+      - -httpListenAddr=:9428
+    volumes:
+      - vlogs-data:/vlogs
+
+  tempo:
+    image: grafana/tempo:3.1.1
+    restart: unless-stopped
+    user: "0"
+    command: ["-config.file=/etc/tempo/tempo.yml"]
+    volumes:
+      - ./tempo/tempo.yml:/etc/tempo/tempo.yml:ro
+      - tempo-data:/var/tempo
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8.11.66
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_USER: sentinel
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?run quickstart.sh}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "0"
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    volumes:
+      - ./clickhouse/small.xml:/etc/clickhouse-server/config.d/small.xml:ro
+      - clickhouse-data:/var/lib/clickhouse
+
+  # Trial email: every message lands here, at <PUBLIC_APP_URL>/mailpit
+  # (user "sentinel", MAILPIT_PASSWORD from .env).
+  mailpit:
+    image: axllent/mailpit:v1.21.8
+    restart: unless-stopped
+    entrypoint: ["sh", "-c", "printf 'sentinel:%s\\n' \"$$MAILPIT_PASSWORD\" >/tmp/ui-auth && exec /mailpit --ui-auth-file /tmp/ui-auth"]
+    environment:
+      MAILPIT_PASSWORD: ${MAILPIT_PASSWORD:?run quickstart.sh}
+      MP_WEBROOT: mailpit
+      MP_MAX_MESSAGES: "1000"
+
+  # Brings the schema up to date, then exits; the services wait for it.
+  migrate:
+    image: *api_image
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_OWNER_URL: postgresql+asyncpg://sentinel:${POSTGRES_PASSWORD:?run quickstart.sh}@postgres:5432/sentinel
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    image: *api_image
+    restart: unless-stopped
+    environment: &api_env
+      # Plain HTTP: production mode insists on https and secure cookies.
+      ENVIRONMENT: development
+      COOKIE_SECURE: "false"
+      CAPTCHA_DISABLED: "true"
+      DATABASE_APP_URL: *app_db
+      DATABASE_SERVICE_URL: *service_db_py
+      REDIS_URL: redis://redis:6379/0
+      VICTORIAMETRICS_URL: http://victoriametrics:8428
+      VICTORIAMETRICS_LONG_URL: http://victoriametrics-long:8428
+      VICTORIALOGS_URL: http://victorialogs:9428
+      TEMPO_URL: http://tempo:3200
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: sentinel
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?run quickstart.sh}
+      API_ROOT_PATH: /api
+      CORS_ORIGINS: ""
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:?run quickstart.sh}
+      PUBLIC_API_URL: ${PUBLIC_APP_URL:?run quickstart.sh}/api
+      PUBLIC_INGEST_URL: ${PUBLIC_APP_URL:?run quickstart.sh}
+      PUBLIC_DOWNLOAD_URL: ${PUBLIC_APP_URL:?run quickstart.sh}
+      AGENT_VERSION: ${AGENT_VERSION:?run quickstart.sh}
+      AGENT_IMAGE: ${REGISTRY:-ghcr.io/alzywelzy}/sentinel-agent:${AGENT_VERSION:?run quickstart.sh}
+      AUTH_SECRET: ${AUTH_SECRET:?run quickstart.sh}
+      CREDENTIALS_KEY: ${CREDENTIALS_KEY:?run quickstart.sh}
+      ACK_SIGNING_SECRET: ${ACK_SIGNING_SECRET:?run quickstart.sh}
+      SUPERADMIN_EMAILS: ${SUPERADMIN_EMAILS:-}
+      ENABLED_CHANNEL_TYPES: email,push,webhook,slack,teams,discord,telegram
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  # Reports, rollups, cleanup and agent rollouts.
+  jobs:
+    image: *api_image
+    restart: unless-stopped
+    command: ["python", "-m", "app.jobs"]
+    environment:
+      <<: *api_env
+      AGENT_CANARY_PERCENT: "10"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  ingest:
+    image: ${REGISTRY:-ghcr.io/alzywelzy}/sentinel-ingest:${SENTINEL_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: *service_db_go
+      REDIS_URL: redis://redis:6379/0
+      VICTORIAMETRICS_URL: http://victoriametrics:8428
+      VICTORIALOGS_URL: http://victorialogs:9428
+      TEMPO_URL: http://tempo:4318
+      PUBLIC_INGEST_URL: ${PUBLIC_APP_URL:?run quickstart.sh}
+      PUBLIC_DOWNLOAD_URL: ${PUBLIC_APP_URL:?run quickstart.sh}
+      AGENT_VERSION: ${AGENT_VERSION:?run quickstart.sh}
+      CREDENTIALS_KEY: ${CREDENTIALS_KEY:?run quickstart.sh}
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: sentinel
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?run quickstart.sh}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  alerter:
+    image: ${REGISTRY:-ghcr.io/alzywelzy}/sentinel-alerter:${SENTINEL_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: *service_db_go
+      REDIS_URL: redis://redis:6379/0
+      VICTORIAMETRICS_URL: http://victoriametrics:8428
+      VICTORIALOGS_URL: http://victorialogs:9428
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:?run quickstart.sh}
+      PUBLIC_API_URL: ${PUBLIC_APP_URL:?run quickstart.sh}/api
+      ACK_SIGNING_SECRET: ${ACK_SIGNING_SECRET:?run quickstart.sh}
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_TLS: none
+      SMTP_FROM: Sentinel <sentinel@localhost>
+      WEBHOOK_SIGNING_SECRET: ${WEBHOOK_SIGNING_SECRET:?run quickstart.sh}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: mailto:${VAPID_EMAIL:-sentinel@localhost}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  web:
+    image: ${REGISTRY:-ghcr.io/alzywelzy}/sentinel-web:${SENTINEL_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      API_INTERNAL_URL: http://api:8000
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:?run quickstart.sh}
+      PUBLIC_INGEST_URL: ${PUBLIC_APP_URL:?run quickstart.sh}
+      PUBLIC_DOWNLOAD_URL: ${PUBLIC_APP_URL:?run quickstart.sh}
+      SOURCE_URL: ${SOURCE_URL:-https://github.com/AlzyWelzy/sentinel}
+
+volumes:
+  caddy-data:
+  postgres-data:
+  redis-data:
+  vm-data:
+  vm-long-data:
+  vlogs-data:
+  tempo-data:
+  clickhouse-data:

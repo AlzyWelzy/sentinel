@@ -47,8 +47,22 @@ tenancy, threat model, reporting a vulnerability),
 
 ## Run your own
 
-You need one Linux server with Docker (4 vCPU, 8 GB RAM and 80 GB of disk
-watch a few hundred servers), a domain and an SMTP account:
+To try it, on any machine with Docker (a laptop or a fresh VM):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/AlzyWelzy/sentinel/main/deploy/quickstart/quickstart.sh | sh
+```
+
+Sentinel then runs at `http://localhost`, from the published images, with
+sign-up emails in a Mailpit inbox at `http://localhost/mailpit`. Options go
+after `sh -s --`: `--host <address>` so agents on other machines can report,
+`--port`, `--admin-email` (becomes superadmin), `--version`, `--down` and
+`--purge` (see [DEPLOYMENT.md](DEPLOYMENT.md#try-it)). It's a trial: plain
+HTTP and no backups.
+
+To run it for real, you need one Linux server with Docker (4 vCPU, 8 GB
+RAM and 80 GB of disk watch a few hundred servers), a domain and an SMTP
+account:
 
 ```sh
 git clone https://github.com/AlzyWelzy/sentinel.git /srv/sentinel-src

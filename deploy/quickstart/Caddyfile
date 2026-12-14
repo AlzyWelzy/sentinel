@@ -1,0 +1,48 @@
+# The trial's one origin, plain HTTP on whatever port quickstart.sh publishes
+# (any hostname: localhost, an IP address or a name pointing here).
+# Production uses separate hostnames and TLS (deploy/caddy/).
+{
+	auto_https off
+	admin off
+}
+
+:80 {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# The API, with the sign-in cookie first-party on the app's origin.
+	handle_path /api/* {
+		request_body {
+			max_size 5MB
+		}
+		reverse_proxy api:8000
+	}
+
+	# Agents: registration, metrics, logs, traces, evidence; push checks.
+	@ingest path /v1/* /push/*
+	handle @ingest {
+		request_body {
+			max_size 34MB
+		}
+		reverse_proxy ingest:8080
+	}
+
+	# install.sh, install.ps1 and the agent binaries the api image carries.
+	@download path /install.sh /install.ps1 /agent/*
+	handle @download {
+		reverse_proxy api:8000
+	}
+
+	# Trial email (Mailpit asks for its own password).
+	handle /mailpit* {
+		reverse_proxy mailpit:8025
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

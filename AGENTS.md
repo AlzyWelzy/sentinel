@@ -37,7 +37,7 @@ Sentinel is its own project. It does not rely on any other project, and work her
 ## Names that stay short
 
 - Token prefixes `pg_` (install keys), `pgh_` (host tokens), `pgt_` (API tokens), the `pg_refresh` cookie and `pg.*` browser storage keys are inherited and kept: they're opaque, and changing them buys nothing.
-- The dev compose project is `beyond-dev` (host ports offset by 10: Postgres 5442, Redis 6389, VictoriaMetrics 8438/8439, VictoriaLogs 9438, Tempo 3210/4329, Mailpit 8035 and SMTP 1035, API 8010, ingest 8090). It must never share a name with another compose project on the same machine (volumes are named after the project).
+- The dev compose project is `beyond-dev` (host ports offset by 10: Postgres 5442, Redis 6389, VictoriaMetrics 8438/8439, VictoriaLogs 9438, Tempo 3210/4329, Mailpit 8035 and SMTP 1035, API 8010, ingest 8090). It must never share a name with another compose project on the same machine (volumes are named after the project). The one-command trial (`deploy/quickstart/`) is the project `sentinel-trial` and publishes only Caddy's port (80, or `--port`).
 
 ## How releases work
 

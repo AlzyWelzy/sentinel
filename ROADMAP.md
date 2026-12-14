@@ -30,12 +30,12 @@ Each of these is built and tested, and stays off until its setting is in `prod.e
 - **Open source:** AGPL-3.0, contributing guide, code of conduct, issue and pull request templates, private vulnerability reports, and a self-hosting setup that runs with or without Cloudflare. Plans and billing are gone: everything is free.
 - **Status page updates and subscriptions:** post incident and maintenance updates from the app, and let visitors subscribe by email. Each address is confirmed first, and every email has an unsubscribe link.
 - **Phones:** the incident list, on-call and status pages are laid out for small screens, and `/now` is an at-a-glance view (also a shortcut on the installed app).
+- **A one-command trial:** `deploy/quickstart/quickstart.sh` runs everything on one machine from the published images, on one port with no domain, with email in Mailpit (DEPLOYMENT.md, "Try it"). CI starts it, signs up and removes it.
 
 ## Next
 
 1. **IPDR on real gear:** a FortiGate and Arista switches sending to a real collector, then a review of the export format with whoever will receive it.
 2. **Google and GitHub sign-in**, optional per installation (each operator registers their own OAuth apps).
-3. **A one-command trial:** `docker compose up` with everything on one machine and no domain, for trying Sentinel locally before deploying it.
 
 ## Later
 

@@ -154,10 +154,49 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sh -n api/app/install.sh
-      - run: shellcheck -s sh api/app/install.sh deploy/postgres/init-roles.sh
+      - run: shellcheck -s sh api/app/install.sh deploy/postgres/init-roles.sh deploy/quickstart/quickstart.sh
       - name: PowerShell installer parses
         shell: pwsh
         run: |
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD/api/app/install.ps1", [ref]$null, [ref]$errors) | Out-Null
           if ($errors) { $errors; exit 1 }
+
+  # The one-command trial (deploy/quickstart) with this commit's files and the
+  # published :latest images: it starts, answers, sends mail, and goes away.
+  quickstart:
+    runs-on: ubuntu-24.04
+    env:
+      TRIAL_DIR: /tmp/sentinel-trial
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the trial
+        run: sh deploy/quickstart/quickstart.sh --dir "$TRIAL_DIR" --admin-email admin@example.com
+      - name: The app, the API, downloads, ingest and Mailpit answer
+        run: |
+          set -eu
+          curl -fsS http://localhost/api/healthz
+          curl -fsS -o /dev/null http://localhost/
+          curl -fsS http://localhost/install.sh | grep -qx 'INGEST_URL="http://localhost"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/v1/register)" = 400
+          curl -fsS -X POST -H 'content-type: application/json' http://localhost/api/auth/signup \
+            -d '{"email":"admin@example.com","password":"quickstart-ci-password"}'
+          pw=$(sed -n 's/^MAILPIT_PASSWORD=//p' "$TRIAL_DIR/.env")
+          for _ in $(seq 30); do
+            if curl -fsS -u "sentinel:$pw" http://localhost/mailpit/api/v1/messages | grep -q 'Confirm your Sentinel email'; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "no sign-up email in Mailpit"; exit 1
+      - name: Logs
+        if: failure()
+        run: cd "$TRIAL_DIR" && docker compose ps -a && docker compose logs --tail 80
+      - name: Remove the trial, leaving nothing behind
+        if: always()
+        run: |
+          sh deploy/quickstart/quickstart.sh --dir "$TRIAL_DIR" --purge
+          test -z "$(docker ps -aq --filter label=com.docker.compose.project=sentinel-trial)"
+          test -z "$(docker volume ls -q --filter label=com.docker.compose.project=sentinel-trial)"
+          test -z "$(docker network ls -q --filter label=com.docker.compose.project=sentinel-trial)"
+          test ! -e "$TRIAL_DIR"
