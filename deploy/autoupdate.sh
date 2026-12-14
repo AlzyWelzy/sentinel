@@ -1,5 +1,5 @@
 #!/bin/sh
-# Deploys new Sentinel releases. Cron runs this every 5 minutes; a release
+# Deploys new Sentinel releases. Cron runs this every 15 minutes; a release
 # is a v* tag in AlzyWelzy/sentinel, whose workflow publishes
 # ghcr.io/alzywelzy/sentinel-{api,ingest,alerter}:<version>.
 #
@@ -10,6 +10,9 @@
 #
 #   touch autoupdate.pause      skip runs
 #   autoupdate.log              what happened
+#   autoupdate.failed           a release that failed to migrate or settle
+#                               here; it isn't tried again (delete the file
+#                               to retry), a newer one is
 # GHCR read credentials: ~/.docker/config.json (docker login ghcr.io), only
 # needed while the images are private.
 set -eu
@@ -39,6 +42,8 @@ current=$(sed -n 's/^SENTINEL_VERSION=\([0-9.]*\).*/\1/p' prod.env)
 newest=$(tags api | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
 [ -n "$newest" ] || exit 0
 [ "$newest" = "$current" ] && exit 0
+# Retrying a failed release every run would take a dump each time.
+[ "$(cat autoupdate.failed 2>/dev/null)" = "$newest" ] && exit 0
 # Only move forward.
 [ "$(printf '%s\n%s\n' "$current" "$newest" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)" = "$newest" ] || exit 0
 for c in ingest alerter web; do
@@ -68,8 +73,20 @@ deploy() {
 	docker stack deploy -q "$@" --with-registry-auth sentinel >>autoupdate.log 2>&1
 }
 settled() {
-	# every sentinel service at its desired replica count
-	docker stack services sentinel --format '{{.Replicas}}' | awk -F/ '$1!=$2{bad=1} END{exit bad}'
+	# every sentinel service at its desired replica count...
+	docker stack services sentinel --format '{{.Replicas}}' | awk -F/ '$1!=$2{bad=1} END{exit bad}' || return 1
+	# ...and every running Sentinel task on the new version: Swarm rolls a
+	# failing update back by itself, which would otherwise look settled.
+	! docker stack ps sentinel --filter desired-state=running --format '{{.Image}}' |
+		sed 's/@.*//' | grep "/$IMG-" | grep -qv ":$newest\$"
+}
+rollback() {
+	log "$1; rolling back to $current"
+	echo "$newest" >autoupdate.failed
+	cp "prod.env.bak-$current" prod.env
+	[ -f "deploy.bak-$current.tgz" ] && tar -xzf "deploy.bak-$current.tgz"
+	deploy || log "deploying $current again failed too"
+	exit 1
 }
 
 cp prod.env "prod.env.bak-$current"
@@ -78,8 +95,14 @@ cp prod.env "prod.env.bak-$current"
 rm -rf next && mkdir next
 c=$(docker create "ghcr.io/$REPO/$IMG-api:$newest")
 if docker cp "$c:/deploy/." next/ 2>/dev/null && [ -s next/stack.yml ]; then
-	tar -czf "deploy.bak-$current.tgz" stack.yml postgres tempo caddy
-	[ -d clickhouse ] && tar -czf "deploy-ch.bak-$current.tgz" clickhouse
+	# What the release replaces, so a rollback puts it back (older
+	# installations lack some of it).
+	keep=""
+	for f in stack.yml stack.direct.yml postgres tempo caddy clickhouse; do
+		[ -e "$f" ] && keep="$keep $f"
+	done
+	# shellcheck disable=SC2086 # one word per file
+	tar -czf "deploy.bak-$current.tgz" $keep
 	cp -R next/. .
 	log "stack files from $newest"
 fi
@@ -88,8 +111,8 @@ rm -rf next
 # A release may need a new setting (0.10.0: CREDENTIALS_KEY). Without it the
 # stack can't deploy, so stay put, before migrating, and say what's missing.
 missing=""
-# shellcheck disable=SC2016 # the ${…:?} pattern is literal
-for v in $(grep -o '\${[A-Z_]*:?}' stack.yml | tr -d '${}:?' | sort -u); do
+# shellcheck disable=SC2016,SC2046 # the ${…:?} pattern is literal; the override is one word
+for v in $(cat stack.yml $([ -f stack.override.yml ] && echo stack.override.yml) | grep -o '\${[A-Z_]*:?}' | tr -d '${}:?' | sort -u); do
 	case $v in SENTINEL_VERSION | AGENT_VERSION | TEMPO_CONFIG | BACKUP_SCRIPT | RESTORE_CHECK | CADDY_CONFIG | CLICKHOUSE_CONFIG) continue ;; esac
 	grep -q "^$v=..*" prod.env || missing="$missing $v"
 done
@@ -100,30 +123,38 @@ if [ -n "$missing" ]; then
 fi
 log "backup point before migrating"
 mkdir -p backups
-docker exec "$(docker ps -qf name=sentinel_postgres)" sh -c \
-	'pg_dump -U sentinel -Fc sentinel' >"backups/pre-$newest-$(date -u +%Y%m%dT%H%M%SZ).dump"
+dump="backups/pre-$newest-$(date -u +%Y%m%dT%H%M%SZ).dump"
+if ! docker exec "$(docker ps -qf name=sentinel_postgres | head -n 1)" sh -c \
+	'pg_dump -U sentinel -Fc sentinel' >"$dump.part"; then
+	rm -f "$dump.part"
+	log "no database dump (is sentinel_postgres running on this node?); staying on $current"
+	[ -f "deploy.bak-$current.tgz" ] && tar -xzf "deploy.bak-$current.tgz"
+	exit 1
+fi
+mv "$dump.part" "$dump"
+# The five newest are kept (the nightly backups are the long-term ones).
+# shellcheck disable=SC2012 # names without spaces
+ls -t backups/pre-*.dump | tail -n +6 | while read -r old; do rm -f "$old"; done
 
 set -a; . ./prod.env; set +a
 if ! docker run --rm --network sentinel_backend \
 	-e DATABASE_OWNER_URL="postgresql+asyncpg://sentinel:$POSTGRES_PASSWORD@postgres:5432/sentinel" \
 	"ghcr.io/$REPO/$IMG-api:$newest" alembic upgrade head >>autoupdate.log 2>&1; then
 	log "migration failed; staying on $current"
+	echo "$newest" >autoupdate.failed
 	[ -f "deploy.bak-$current.tgz" ] && tar -xzf "deploy.bak-$current.tgz"
 	exit 1
 fi
 
 sed -i "s/^SENTINEL_VERSION=.*/SENTINEL_VERSION=$newest/; s/^AGENT_VERSION=.*/AGENT_VERSION=$agent/" prod.env
-deploy
+# A deploy that fails (a setting the new stack refuses) mustn't leave
+# prod.env on the new version with the old one running: the next run would
+# see nothing to do.
+deploy || rollback "deploy failed"
 i=0
 until settled; do
 	i=$((i + 1))
-	if [ "$i" -gt 18 ]; then
-		log "not healthy after 3 minutes; rolling back to $current"
-		cp "prod.env.bak-$current" prod.env
-		[ -f "deploy.bak-$current.tgz" ] && tar -xzf "deploy.bak-$current.tgz"
-		deploy
-		exit 1
-	fi
+	[ "$i" -le 18 ] || rollback "not healthy after 3 minutes"
 	sleep 10
 done
 log "== live: $newest (agent $agent)"
