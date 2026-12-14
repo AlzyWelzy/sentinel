@@ -3,7 +3,7 @@
 Sentinel's releases. Agent versions are separate (`agent/VERSION`) and noted
 where they change.
 
-## Unreleased
+## 0.15.1, 2026-12-14
 
 Agent 0.13.2.
 
