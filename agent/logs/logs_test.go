@@ -131,10 +131,45 @@ func TestStatedLevel(t *testing.T) {
 		`severity: info started`:                   "info",
 		`Finished sentinel-agent-watchdog.service`: "",
 		`relevel=warn is not a field`:              "",
+		// Text inside a quoted value isn't the line's level.
+		`msg="retrying, last error had level=error" level=info`:       "info",
+		`{"msg":"saw {\"level\":\"error\"} upstream","level":"info"}`: "info",
+		// Config dumps and prose name a level without being one.
+		`Configuration: loglevel=debug port=8080`: "",
+		`{"loglevel":"debug","port":8080}`:        "",
+		`Setting log level: debug`:                "",
+		`Battery level: critical`:                 "",
+		// pino and bunyan (Node.js) write numbers; other numbers say nothing.
+		`{"level":50,"time":1,"msg":"boom"}`: "error",
+		`{"level":40,"msg":"slow"}`:          "warning",
+		`{"level":"30"}`:                     "",
+		`level=0 msg=x`:                      "",
+		`level=3 msg=x`:                      "",
+		// A query string isn't a field; later logfmt fields don't matter.
+		`GET /search?level=error 200`:    "",
+		`LEVEL=WARNING msg=x`:            "warning",
+		`ts=1 caller=x level=warn msg=y`: "warning",
+		`"level": "error"`:               "error",
+		`level: warn disk almost full`:   "warning",
+		"\xff\xfe level=error bad bytes": "error",
 	} {
 		if got := StatedLevel(line); got != want {
 			t.Errorf("%q: got %q want %q", line, got, want)
 		}
+	}
+}
+
+// The level is read from the line's first 300 bytes only.
+func TestStatedLevelLongLines(t *testing.T) {
+	if got := StatedLevel(strings.Repeat("x", 300) + " level=error"); got != "" {
+		t.Fatalf("read past the head: %q", got)
+	}
+	// A value cut by the head isn't guessed from its first letters.
+	if got := StatedLevel(strings.Repeat("x", 290) + " level=errors-only"); got != "" {
+		t.Fatalf("cut value: %q", got)
+	}
+	if got := StatedLevel(`level=error msg="` + strings.Repeat("é", 400) + `"`); got != "error" {
+		t.Fatalf("long line: %q", got)
 	}
 }
 

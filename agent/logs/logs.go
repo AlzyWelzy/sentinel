@@ -416,20 +416,56 @@ func DetectLevel(line string) string {
 	return ""
 }
 
-var statedLevelRE = regexp.MustCompile(`(?i)(?:^|[\s{,])"?(?:level|lvl|severity|loglevel)"?\s*[=:]\s*"?([a-z]+)`)
+var statedLevelRE = regexp.MustCompile(`(?i)(?:^|[\s{,])("?)(?:level|lvl|severity)("?)\s*([=:])\s*("?)([a-z]+|[0-9]+)`)
+
+// pinoLevels are the numbers pino and bunyan (Node.js) write as "level".
+var pinoLevels = map[string]string{"10": "debug", "20": "debug", "30": "info", "40": "warning", "50": "error", "60": "error"}
 
 // StatedLevel is the level a structured line names in a field (logfmt
-// level=warn, JSON "level":"error"), or "" when it names none.
+// level=warn, JSON "level":"error" or pino's "level":50), or "" when it names
+// none. Text inside a quoted value (msg="… level=error") isn't a field, and
+// "key: value" counts only at the start of a line, so prose such as
+// "Battery level: critical" isn't one either.
 func StatedLevel(line string) string {
 	head := line
 	if len(head) > 300 {
 		head = head[:300]
 	}
-	m := statedLevelRE.FindStringSubmatch(head)
-	if m == nil {
-		return ""
+	for _, m := range statedLevelRE.FindAllStringSubmatchIndex(head, -1) {
+		key := m[2] // the key's opening quote, or the key itself
+		openQ, closeQ := m[3] > m[2], m[5] > m[4]
+		sep, valueQ, value := head[m[6]:m[7]], m[9] > m[8], head[m[10]:m[11]]
+		switch {
+		case openQ != closeQ, insideQuotes(head[:key]):
+			continue
+		case sep == ":" && !openQ && strings.TrimSpace(head[:key]) != "":
+			continue // prose, not a field
+		case m[11] == len(head) && len(head) < len(line):
+			return "" // the value runs past the head: "level=err…" may be "errors"
+		}
+		if value[0] >= '0' && value[0] <= '9' {
+			if openQ && !valueQ {
+				return pinoLevels[value]
+			}
+			return ""
+		}
+		return DetectLevel(value)
 	}
-	return DetectLevel(m[1])
+	return ""
+}
+
+// insideQuotes reports whether s ends inside a double-quoted string.
+func insideQuotes(s string) bool {
+	in := false
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '\\':
+			i++
+		case '"':
+			in = !in
+		}
+	}
+	return in
 }
 
 // journalLevel maps syslog priorities (0 emerg … 7 debug).

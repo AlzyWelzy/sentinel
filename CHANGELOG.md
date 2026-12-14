@@ -42,6 +42,11 @@ Agent 0.13.2.
 - **Autoconfig only adds nginx's status page where nginx reads it:** a
   commented-out `include conf.d/*.conf`, or an include of one file or of
   other names, no longer counts as including conf.d.
+- **A journal line's own level is read more carefully:** text inside a quoted
+  value (`msg="… level=error" level=info`) no longer sets it, nor do config
+  dumps (`loglevel=debug`) or prose ("Battery level: critical"); pino and
+  bunyan's numeric levels (`"level":50`) count, and a value cut off at the
+  300-byte head isn't guessed from its first letters.
 
 ## 0.15.0, 2026-12-14
 
