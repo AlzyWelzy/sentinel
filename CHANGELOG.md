@@ -16,9 +16,13 @@ where they change.
   account only when that account's address is verified too. Two-factor
   sign-in still asks for its code, invitations carry through, and Your
   account lists, links and unlinks providers (never the last way in).
+  Linking a provider to an existing account (from the account page, or by
+  a matching verified address) emails the owner, with what to do if it
+  wasn't them.
   Accounts made with a provider have no password until they ask for a link
-  to set one. Migration 0045 adds `user_identities` and lets
-  `users.password_hash` be empty.
+  to set one. Migration 0045 adds `user_identities`, lets
+  `users.password_hash` be empty, and adds the `sign_in_added` account
+  email kind.
 
 ## 0.14.1, 2026-12-13
 

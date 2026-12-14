@@ -45,7 +45,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import native
 from app.config import settings
 from app.db import ServiceSession
-from app.services import accounts, audit, ratelimit
+from app.services import account_emails, accounts, audit, ratelimit
 from app.services.heartbeats import redis
 
 log = logging.getLogger(__name__)
@@ -329,6 +329,14 @@ async def _github_identity(client: httpx.AsyncClient, access_token: str) -> Iden
 # ── 3. Signing in or linking ─────────────────────────────────────────────────
 
 
+async def _tell_owner(db: AsyncSession, user, identity: Identity) -> None:
+    """Email the owner that a provider can now sign in to their account."""
+    when = await db.scalar(text("SELECT now()"))
+    await account_emails.sign_in_added(
+        db, user.email, user.name, PROVIDERS[identity.provider].name, identity.email, when
+    )
+
+
 async def _audit(db: AsyncSession, request: Request, user, action: str, summary: str) -> None:
     """An account event, outside any organisation (staff see it)."""
     await audit.record(
@@ -392,6 +400,7 @@ async def resolve_user(identity: Identity, request: Request) -> tuple[uuid.UUID,
                 "account.provider_link",
                 f"Linked {provider.name} sign-in (same verified email)",
             )
+            await _tell_owner(db, user, identity)
             return user.id, False
 
         if not settings.SIGNUP_ENABLED:
@@ -462,6 +471,7 @@ async def link(user_id: str, identity: Identity, request: Request) -> None:
             "account.provider_link",
             f"Linked {provider.name} sign-in ({identity.email})",
         )
+        await _tell_owner(db, user, identity)
 
 
 async def park(browser: str, user_id: uuid.UUID, next_path: str | None, new: bool) -> None:

@@ -150,6 +150,20 @@ async def identities_of(email: str) -> list[tuple[str, str]]:
         return [(r.provider, r.subject) for r in rows]
 
 
+async def notices_to(email: str) -> list[dict]:
+    """The sign-in-added emails queued for an address. A dev alerter running
+    next to the tests may have sent one already (and cleared its payload)."""
+    async with ServiceSession() as db:
+        rows = await db.execute(
+            text(
+                "SELECT status, payload FROM account_emails "
+                "WHERE to_address = :e AND kind = 'sign_in_added' ORDER BY created_at"
+            ),
+            {"e": email},
+        )
+        return [r.payload if r.status == "pending" else {"sent": True} for r in rows]
+
+
 def bearer(session: dict) -> dict:
     return {"Authorization": f"Bearer {session['access_token']}"}
 
@@ -186,6 +200,7 @@ async def test_a_new_person_signs_up_with_google(client, providers):
     user = session["user"]
     assert user["email"] == providers.google["email"] and user["name"] == "Grace"
     assert user["email_verified"] and not user["has_password"]
+    assert await notices_to(user["email"]) == []  # a new account, not an added sign-in
     assert session["next"] == "/invitations"  # invited people join their team first
     assert "pg_refresh" in client.cookies
     # Like a native sign-up: the first visit makes their organisation.
@@ -238,6 +253,18 @@ async def test_links_to_an_existing_account_with_the_same_verified_email(client,
             )
         )
     assert actions == ["account.provider_link"]
+    # The owner is told, with what to do if it wasn't them.
+    (notice,) = await notices_to(providers.google["email"])
+    if "sent" not in notice:
+        assert notice["subject"] == "Google sign-in was added to your Sentinel account"
+        assert providers.google["email"] in notice["text"] and " UTC" in notice["text"]
+        assert "Sign-in methods" in notice["text"] and "reset your password" in notice["text"]
+        assert f"{settings.PUBLIC_APP_URL}/settings" in notice["html"]
+    # Signing in again through the link isn't news.
+    async with browser() as other:
+        await sign_in_with(other, providers, "google")
+        assert (await complete(other)).status_code == 200
+    assert len(await notices_to(providers.google["email"])) == 1
 
 
 async def test_an_unverified_account_with_that_email_is_not_taken_over(client, providers):
@@ -375,6 +402,10 @@ async def test_linking_and_unlinking_from_the_account_page(client, providers):
     assert r.status_code == 200
     path, query = await come_back(client, providers, "github", r.json()["authorize_url"])
     assert (path, query) == ("/settings", {"linked": "github"})
+    (notice,) = await notices_to(session["user"]["email"])
+    if "sent" not in notice:
+        assert notice["subject"] == "GitHub sign-in was added to your Sentinel account"
+        assert providers.github_emails[0]["email"] in notice["text"]
     linked = (await client.get("/auth/identities", headers=h)).json()
     assert sorted(i["provider"] for i in linked) == ["github", "google"]
     assert (await client.delete("/auth/identities/google", headers=h)).status_code == 204
