@@ -1114,7 +1114,7 @@
     "operationId": "oauth_complete_auth_oauth_complete_post",
     "parameters": [
      {
-      "name": "pg_oauth",
+      "name": "pg_oauth_done",
       "in": "cookie",
       "required": false,
       "schema": {
@@ -1126,7 +1126,7 @@
          "type": "null"
         }
        ],
-       "title": "Pg Oauth"
+       "title": "Pg Oauth Done"
       }
      }
     ],

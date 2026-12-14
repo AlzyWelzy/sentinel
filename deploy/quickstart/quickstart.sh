@@ -77,7 +77,7 @@ done
 case $port in
 '') ;;
 *[!0-9]* | 0*) die "--port takes a number from 1 to 65535" ;;
-*) [ "${#port}" -le 5 ] && [ "$port" -le 65535 ] || die "--port takes a number from 1 to 65535" ;;
+*) if [ "${#port}" -gt 5 ] || [ "$port" -gt 65535 ]; then die "--port takes a number from 1 to 65535"; fi ;;
 esac
 case $version in '' | latest | [0-9]*.[0-9]*.[0-9]*) ;; *) die "--version takes latest or X.Y.Z" ;; esac
 case $admin in '' | *@*.*) ;; *) die "--admin-email takes an email address" ;; esac
@@ -112,7 +112,7 @@ if [ "$action" = up ]; then
 	# One trial per machine: the Compose project name is fixed, so a second
 	# folder would take over the first one's containers and volumes, whose
 	# database then refuses the second folder's passwords.
-	here_p=$(cd "$dir" 2>/dev/null && pwd -P || true)
+	here_p=$(if cd "$dir" 2>/dev/null; then pwd -P; fi)
 	owner=$(docker ps -a --filter "label=com.docker.compose.project=$PROJECT" \
 		--format '{{.Label "com.docker.compose.project.working_dir"}}' | sort -u | head -n 1)
 	if [ -n "$owner" ] && [ "$(cd "$owner" 2>/dev/null && pwd -P || true)" != "$here_p" ]; then

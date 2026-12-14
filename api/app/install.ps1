@@ -60,10 +60,26 @@ try {
     $actual = (Get-FileHash -Algorithm SHA256 (Join-Path $tmp $asset)).Hash
     if ($actual -ne $expected.ToUpper()) { throw "sentinel: checksum mismatch for $asset" }
 
-    $existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
-    if ($existing -and $existing.Status -ne 'Stopped') { Stop-Service -Name $ServiceName -Force }
+    # Installing again over a running agent: stopping the service returns
+    # before its process has let go of the file, and the watchdog or update
+    # task may start it again, so end whatever runs from it and retry.
     New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-    Copy-Item (Join-Path $tmp $asset) $Bin -Force
+    for ($try = 1; ; $try++) {
+        $existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+        if ($existing -and $existing.Status -ne 'Stopped') {
+            Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
+        }
+        Get-Process -Name 'sentinel-agent' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -eq $Bin } |
+            Stop-Process -Force -ErrorAction SilentlyContinue
+        try {
+            Copy-Item (Join-Path $tmp $asset) $Bin -Force -ErrorAction Stop
+            break
+        } catch {
+            if ($try -ge 30) { throw "sentinel: couldn't replace $Bin, it's still in use: $_" }
+            Start-Sleep -Seconds 1
+        }
+    }
 } finally {
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 }

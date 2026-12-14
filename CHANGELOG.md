@@ -9,6 +9,11 @@ Agent 0.13.2.
 
 ### Fixed
 
+- **Installing again on Windows over a running agent works:** the copy
+  failed with "the file is being used by another process", because the
+  service's process outlives Stop-Service for a moment and the watchdog
+  task can start it again; the installer now ends what runs from the file
+  and retries for up to 30 seconds.
 - **No 502 while a release rolls out:** Caddy retries a refused
   connection for up to five seconds, so a request that reaches a replica
   Swarm is just replacing goes to the other one (a two-node deploy showed
