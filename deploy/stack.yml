@@ -32,6 +32,26 @@ x-deploy: &rolling
     condition: any
     delay: 5s
 
+# Services that run two replicas: replace one task at a time, stopping it
+# first, so the other keeps serving and the new task lands on the node with
+# fewer of them (with start-first both drift onto one node). On one node
+# this is the same as a rolling restart.
+x-deploy-pair: &pair
+  update_config:
+    order: stop-first
+    parallelism: 1
+    failure_action: rollback
+    monitor: 30s
+  rollback_config:
+    order: stop-first
+    parallelism: 1
+  restart_policy:
+    condition: any
+    delay: 5s
+  placement:
+    preferences: [{ spread: node.id }]
+  replicas: 2
+
 services:
   caddy:
     image: caddy:2.8.4-alpine
@@ -46,12 +66,10 @@ services:
     volumes:
       - caddy-data:/data
     networks: [edge]
-    deploy:
-      <<: *rolling
-      # Behind the tunnel Caddy keeps no state (Cloudflare holds the
-      # certificates), so two replicas spread over the nodes. Serving
-      # directly, stack.direct.yml pins one to the data node.
-      replicas: 2
+    # Behind the tunnel Caddy keeps no state (Cloudflare holds the
+    # certificates), so two replicas spread over the nodes. Serving
+    # directly, stack.direct.yml pins one to the data node.
+    deploy: *pair
 
   # The way in: an outbound connection to Cloudflare, nothing listening.
   # The tunnel's routes (hostnames to http://caddy:80) live in Cloudflare.
@@ -61,9 +79,7 @@ services:
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
     networks: [edge]
-    deploy:
-      <<: *rolling
-      replicas: 2
+    deploy: *pair
 
   # IPDR evidence (firewall sessions, flows, syslog, MAC tables).
   clickhouse:
@@ -137,9 +153,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 3
-    deploy:
-      <<: *rolling
-      replicas: 2
+    deploy: *pair
 
   ingest:
     image: ${REGISTRY:-ghcr.io/alzywelzy}/sentinel-ingest:${SENTINEL_VERSION:?}
@@ -157,9 +171,7 @@ services:
       CLICKHOUSE_USER: sentinel
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?}
     networks: [edge, backend]
-    deploy:
-      <<: *rolling
-      replicas: 2
+    deploy: *pair
 
   alerter:
     image: ${REGISTRY:-ghcr.io/alzywelzy}/sentinel-alerter:${SENTINEL_VERSION:?}
@@ -185,10 +197,8 @@ services:
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:?}
     networks: [backend]
-    deploy:
-      <<: *rolling
-      # Two replicas: one evaluates, the other waits on the advisory lock.
-      replicas: 2
+    # Two replicas: one evaluates, the other waits on the advisory lock.
+    deploy: *pair
 
   # Monthly reports, hourly metric rollups, cleanup and agent rollouts
   # (python -m app.jobs). Extra replicas stand by on an advisory lock.
@@ -229,9 +239,7 @@ services:
       CONTACT_EMAIL: ${CONTACT_EMAIL:-}
       SOURCE_URL: ${SOURCE_URL:-https://github.com/AlzyWelzy/sentinel}
     networks: [edge, backend]
-    deploy:
-      <<: *rolling
-      replicas: 2
+    deploy: *pair
 
   postgres:
     image: postgres:18.6-alpine
