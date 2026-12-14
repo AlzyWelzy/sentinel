@@ -9,6 +9,10 @@ Agent 0.13.2.
 
 ### Fixed
 
+- **No 502 while a release rolls out:** Caddy retries a refused
+  connection for up to five seconds, so a request that reaches a replica
+  Swarm is just replacing goes to the other one (a two-node deploy showed
+  one 502 in 150 health checks before).
 - **A change to Postgres's init script can't stop deploys:** its Swarm
   config is named by its content like the others (`INIT_ROLES`, set by
   autoupdate and in DEPLOYMENT.md); before, any edit made `docker stack

@@ -15,6 +15,15 @@
 (client) {
 	header_up X-Forwarded-For {client_ip}
 	header_up X-Forwarded-Proto https
+	import retry
+}
+
+# A replica being replaced in a rolling update refuses connections for a
+# moment before Swarm stops routing to it: retry the connection (nothing
+# has been sent yet, so this is safe for any method) instead of a 502.
+(retry) {
+	lb_try_duration 5s
+	lb_try_interval 250ms
 }
 
 # Cloudflare says which scheme the visitor used; plain http goes to https

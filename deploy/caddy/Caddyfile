@@ -7,6 +7,14 @@
 	}
 }
 
+# A replica being replaced in a rolling update refuses connections for a
+# moment before Swarm stops routing to it: retry the connection (nothing
+# has been sent yet, so this is safe for any method) instead of a 502.
+(retry) {
+	lb_try_duration 5s
+	lb_try_interval 250ms
+}
+
 # The web app, with the API under /api on the same origin: the sign-in
 # cookie is first-party and the browser needs no CORS.
 {$APP_HOST} {
@@ -21,10 +29,14 @@
 		request_body {
 			max_size 5MB
 		}
-		reverse_proxy api:8000
+		reverse_proxy api:8000 {
+			import retry
+		}
 	}
 	handle {
-		reverse_proxy web:3000
+		reverse_proxy web:3000 {
+			import retry
+		}
 	}
 }
 
@@ -33,7 +45,9 @@
 	request_body {
 		max_size 34MB
 	}
-	reverse_proxy ingest:8080
+	reverse_proxy ingest:8080 {
+		import retry
+	}
 }
 
 # install.sh, install.ps1 and agent binaries: the API image carries the
@@ -42,7 +56,9 @@
 {$DOWNLOAD_HOST} {
 	@download path /install.sh /install.ps1 /agent/*
 	handle @download {
-		reverse_proxy api:8000
+		reverse_proxy api:8000 {
+			import retry
+		}
 	}
 	respond 404
 }
@@ -61,6 +77,7 @@ https:// {
 	}
 	rewrite * /public/host{uri}
 	reverse_proxy api:8000 {
+		import retry
 		header_up X-Status-Host {host}
 	}
 }
