@@ -57,6 +57,9 @@ Agent 0.13.2.
   `--no-traps` on the way, so the agent couldn't bind UDP 162 or syslog's
   514/601. A CI check (`deploy/testing/installer-elevate-check.sh`) now
   checks every option reaches the root run.
+- **Installing again on Windows without `-NoAutoconfig` turns autoconfig
+  back on,** as `install.sh` does; it stayed off after an earlier
+  `-NoAutoconfig`. The Windows installer check now covers a reinstall.
 
 ## 0.15.0, 2026-12-14
 
