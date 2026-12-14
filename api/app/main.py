@@ -28,6 +28,7 @@ from app.routes import (
     maintenance,
     members,
     network,
+    oauth,
     oncall,
     reports,
     saved_views,
@@ -78,6 +79,7 @@ async def _unstorable_text(request: Request, exc: DBAPIError) -> JSONResponse:
 
 
 app.include_router(auth.router)
+app.include_router(oauth.router)
 app.include_router(tools.router)
 app.include_router(fleetview.router)
 app.include_router(fleet.router)

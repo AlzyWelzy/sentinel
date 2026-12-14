@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useState } from "react";
 
+import { ProviderButtons } from "@/components/oauth-buttons";
 import { Turnstile } from "@/components/turnstile";
 import { Button, Field, Input, Notice } from "@/components/ui";
 import { api, errorText } from "@/lib/api/client";
@@ -58,6 +59,7 @@ export default function SignupPage() {
         <p className="mt-1 text-sm text-ink-2">Monitor your servers in a couple of minutes.</p>
       </div>
       {error && <Notice tone="bad">{error}</Notice>}
+      <ProviderButtons />
       <Field label="Name">
         <Input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
       </Field>

@@ -6,6 +6,7 @@ API never talks to a mail server itself.
 """
 
 import json
+from datetime import UTC, datetime
 from urllib.parse import quote
 
 from sqlalchemy import text
@@ -125,3 +126,26 @@ async def invitation(
         ("Accept invitation", _link("/invite", token)),
     )
     await queue(db, to, "invitation", f"{inviter} invited you to {org}", txt, htm)
+
+
+async def sign_in_added(
+    db: AsyncSession, to: str, name: str | None, provider: str, account: str, when: datetime
+) -> None:
+    """A sign-in provider was linked to the account: by its owner from the
+    account page, or by signing in with a provider address matching theirs."""
+    app = settings.PUBLIC_APP_URL.rstrip("/")
+    at = when.astimezone(UTC)
+    txt, htm = render(
+        f"{provider} sign-in was added",
+        [
+            _hello(name),
+            f"{provider} sign-in ({account}) was added to your {PRODUCT} account on "
+            f"{at.day} {at:%b %Y} at {at:%H:%M} UTC. You can now sign in with it.",
+            "If this wasn't you, remove it under Your account › Sign-in methods and reset "
+            "your password.",
+        ],
+        ("Review sign-in methods", f"{app}/settings"),
+    )
+    await queue(
+        db, to, "sign_in_added", f"{provider} sign-in was added to your {PRODUCT} account", txt, htm
+    )

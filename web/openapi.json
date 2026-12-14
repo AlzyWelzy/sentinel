@@ -937,6 +937,334 @@
     }
    }
   },
+  "/auth/providers": {
+   "get": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Providers",
+    "description": "The sign-in providers this installation has set up (none by default).",
+    "operationId": "providers_auth_providers_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ProviderOut"
+         },
+         "type": "array",
+         "title": "Response Providers Auth Providers Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/auth/oauth/{provider}/start": {
+   "post": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Oauth Start",
+    "description": "Sign in (or sign up) with a provider: open authorize_url in this tab.",
+    "operationId": "oauth_start_auth_oauth__provider__start_post",
+    "parameters": [
+     {
+      "name": "provider",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "enum": [
+        "google",
+        "github"
+       ],
+       "type": "string",
+       "title": "Provider"
+      }
+     },
+     {
+      "name": "pg_oauth",
+      "in": "cookie",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Pg Oauth"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OAuthStartIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OAuthStartOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/auth/oauth/{provider}/link": {
+   "post": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Oauth Link",
+    "description": "Link a provider to your account: open authorize_url in this tab; it\ncomes back to the account page.",
+    "operationId": "oauth_link_auth_oauth__provider__link_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "provider",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "enum": [
+        "google",
+        "github"
+       ],
+       "type": "string",
+       "title": "Provider"
+      }
+     },
+     {
+      "name": "pg_oauth",
+      "in": "cookie",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Pg Oauth"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OAuthStartOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/auth/oauth/complete": {
+   "post": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Oauth Complete",
+    "description": "Finish signing in with a provider in the browser it came back to;\n401 totp_required asks for the two-factor code.",
+    "operationId": "oauth_complete_auth_oauth_complete_post",
+    "parameters": [
+     {
+      "name": "pg_oauth",
+      "in": "cookie",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Pg Oauth"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OAuthCompleteIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OAuthSessionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/auth/identities": {
+   "get": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Identities",
+    "description": "The providers you can sign in with.",
+    "operationId": "identities_auth_identities_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/IdentityOut"
+         },
+         "type": "array",
+         "title": "Response Identities Auth Identities Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/auth/identities/{provider}": {
+   "delete": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Unlink Identity",
+    "description": "Refused (409) when it's your only way to sign in.",
+    "operationId": "unlink_identity_auth_identities__provider__delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "provider",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "enum": [
+        "google",
+        "github"
+       ],
+       "type": "string",
+       "title": "Provider"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/auth/password/set-link": {
+   "post": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Password Set Link",
+    "description": "Email yourself a link to set (or reset) your password: how an\naccount made with a provider gets one.",
+    "operationId": "password_set_link_auth_password_set_link_post",
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
   "/v1/search": {
    "get": {
     "tags": [
@@ -17497,6 +17825,54 @@
     ],
     "title": "HotServer"
    },
+   "IdentityOut": {
+    "properties": {
+     "provider": {
+      "type": "string",
+      "enum": [
+       "google",
+       "github"
+      ],
+      "title": "Provider"
+     },
+     "email": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Email"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "last_used_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Used At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "provider",
+     "email",
+     "created_at",
+     "last_used_at"
+    ],
+    "title": "IdentityOut"
+   },
    "ImpersonationIn": {
     "properties": {
      "reason": {
@@ -19414,6 +19790,89 @@
     ],
     "title": "NoteIn"
    },
+   "OAuthCompleteIn": {
+    "properties": {
+     "totp_code": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 12
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Totp Code"
+     }
+    },
+    "type": "object",
+    "title": "OAuthCompleteIn"
+   },
+   "OAuthSessionOut": {
+    "properties": {
+     "access_token": {
+      "type": "string",
+      "title": "Access Token"
+     },
+     "token_type": {
+      "type": "string",
+      "title": "Token Type",
+      "default": "bearer"
+     },
+     "expires_in": {
+      "type": "integer",
+      "title": "Expires In"
+     },
+     "user": {
+      "$ref": "#/components/schemas/UserOut"
+     },
+     "next": {
+      "type": "string",
+      "title": "Next",
+      "description": "the path to open now"
+     }
+    },
+    "type": "object",
+    "required": [
+     "access_token",
+     "expires_in",
+     "user",
+     "next"
+    ],
+    "title": "OAuthSessionOut"
+   },
+   "OAuthStartIn": {
+    "properties": {
+     "next": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next",
+      "description": "a path on this site to open afterwards"
+     }
+    },
+    "type": "object",
+    "title": "OAuthStartIn"
+   },
+   "OAuthStartOut": {
+    "properties": {
+     "authorize_url": {
+      "type": "string",
+      "title": "Authorize Url"
+     }
+    },
+    "type": "object",
+    "required": [
+     "authorize_url"
+    ],
+    "title": "OAuthStartOut"
+   },
    "OrganisationIn": {
     "properties": {
      "name": {
@@ -20366,6 +20825,28 @@
      "description"
     ],
     "title": "ProfileOut"
+   },
+   "ProviderOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "enum": [
+       "google",
+       "github"
+      ],
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name"
+    ],
+    "title": "ProviderOut"
    },
    "PublicDay": {
     "properties": {
@@ -24641,6 +25122,11 @@
      "totp_enabled": {
       "type": "boolean",
       "title": "Totp Enabled"
+     },
+     "has_password": {
+      "type": "boolean",
+      "title": "Has Password",
+      "default": true
      },
      "recovery_codes_left": {
       "type": "integer",

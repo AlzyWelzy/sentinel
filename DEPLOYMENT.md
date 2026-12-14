@@ -158,6 +158,36 @@ Then:
   `CAPTCHA_DISABLED=true` for a private install with sign-up off.
 - Web Push keys, once:
   `docker run --rm ghcr.io/alzywelzy/sentinel-alerter:<version> vapid`.
+- Optional: sign in with Google or GitHub (below).
+
+### Sign in with Google or GitHub
+
+Optional, and off until you add a provider's client id and secret. People
+can then sign up and sign in with that provider as well as with a password,
+and link or unlink providers under Your account. A provider's address must
+be verified there; it's linked to an existing Sentinel account only when
+that account's address is verified too. Two-factor sign-in still asks for
+its code.
+
+The redirect URI is `https://<APP_HOST>/api/auth/oauth/<provider>/callback`
+(from `PUBLIC_APP_URL`; Caddy already sends `/api/*` to the API).
+
+- **Google:** in Google Cloud Console, APIs & Services → OAuth consent
+  screen (External, scopes `openid`, `email`, `profile`), then Credentials →
+  Create credentials → OAuth client ID → Web application, with the
+  authorised redirect URI
+  `https://<APP_HOST>/api/auth/oauth/google/callback`. Set
+  `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+- **GitHub:** Settings → Developer settings → OAuth Apps → New OAuth App
+  (for an organisation: the organisation's settings), homepage
+  `https://<APP_HOST>`, authorisation callback URL
+  `https://<APP_HOST>/api/auth/oauth/github/callback`. Generate a client
+  secret and set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
+
+Deploy again; the buttons appear on the sign-in, sign-up and invitation
+pages. For local development, register
+`http://localhost:3000/api/auth/oauth/<provider>/callback` on a separate
+app and put the values in `deploy/.env`.
 
 The registry is public by default for GitHub packages of a public repo; for
 a private one, `docker login ghcr.io` with a read-only token first.

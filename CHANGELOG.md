@@ -15,6 +15,22 @@ where they change.
   machines report, `--admin-email` makes a superadmin, `--down` and `--purge`
   stop or remove it. For trying, not production (HTTP, no backups). A CI job
   runs it against the `latest` images.
+- **Sign in with Google or GitHub**, off until an installation sets
+  `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` or
+  `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` (redirect URI
+  `<PUBLIC_APP_URL>/api/auth/oauth/<provider>/callback`). The authorization
+  code flow with PKCE; the state is single use and bound to the browser.
+  Only a verified address at the provider counts, and it joins an existing
+  account only when that account's address is verified too. Two-factor
+  sign-in still asks for its code, invitations carry through, and Your
+  account lists, links and unlinks providers (never the last way in).
+  Linking a provider to an existing account (from the account page, or by
+  a matching verified address) emails the owner, with what to do if it
+  wasn't them.
+  Accounts made with a provider have no password until they ask for a link
+  to set one. Migration 0045 adds `user_identities`, lets
+  `users.password_hash` be empty, and adds the `sign_in_added` account
+  email kind.
 
 ## 0.14.1, 2026-12-13
 

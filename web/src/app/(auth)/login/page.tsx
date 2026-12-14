@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
+import { ProviderButtons } from "@/components/oauth-buttons";
 import { Button, Field, Input, Notice } from "@/components/ui";
 import { api, errorCode, errorText, setSession } from "@/lib/api/client";
 import { useSession } from "@/lib/session";
@@ -71,6 +72,7 @@ function LoginForm() {
       )}
       {!needCode ? (
         <>
+          <ProviderButtons next={params.get("next")} />
           <Field label="Email">
             <Input
               type="email"

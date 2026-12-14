@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+import { ProviderButtons } from "@/components/oauth-buttons";
 import { Button, Loading, Notice } from "@/components/ui";
 import { api, errorText, setOrg } from "@/lib/api/client";
 import { useSession } from "@/lib/session";
@@ -63,6 +64,7 @@ function Invite() {
         )
       ) : (
         <div className="space-y-2">
+          <ProviderButtons next={here} />
           <Link
             href={`/login?next=${encodeURIComponent(here)}`}
             className="flex h-9 items-center justify-center rounded-md bg-ink text-sm font-medium text-bg hover:opacity-90"
