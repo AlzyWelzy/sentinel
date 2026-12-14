@@ -129,7 +129,7 @@ Each phase ends with something that runs. **Done means:** a stranger can open a 
 - [x] Organisations: a tenant is an organisation, every member (owner too) a `tenant_members` row with a user; invitations by emailed token; owner, admin, member (`operator`), read-only (`viewer`).
 - [x] Superadmins from `SUPERADMIN_EMAILS`; audited, time-limited, read-only-by-default impersonation.
 - [x] Sign-up protection: Redis rate limits, Turnstile, lockout after failed sign-ins.
-- [ ] Later: Google or GitHub sign-in.
+- [x] Google or GitHub sign-in, optional per installation (`services/oauth.py`, migration 0045 `user_identities`): authorization code with PKCE, state single use in Redis and bound to the browser by the `pg_oauth` cookie; links to an existing account only when its address is verified; two-factor still asked; accounts made this way have no password until the reset link sets one.
 
 ### Phase 3: Own email and notifications
 

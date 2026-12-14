@@ -13,6 +13,7 @@ Each of these is built and tested, and stays off until its setting is in `prod.e
 | Bounces and complaints from Resend | `RESEND_WEBHOOK_SECRET`; webhook `https://<APP_HOST>/api/webhooks/resend` with `email.bounced` and `email.complained` |
 | AI incident summaries | `ANTHROPIC_API_KEY` |
 | Customers' status pages on their own domains | `CF_API_TOKEN` with SSL and Certificates Edit; Cloudflare for SaaS with fallback origin such as `sentinel-customers.example.com` (or Caddy's on-demand TLS without Cloudflare: nothing to add) |
+| Sign in with Google or GitHub | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`; redirect URI `https://<APP_HOST>/api/auth/oauth/<google\|github>/callback` (DEPLOYMENT.md) |
 | Terraform Registry listing | Repository secrets `TF_GPG_PRIVATE_KEY` and `TF_GPG_PASSPHRASE`, then publish `alzywelzy/sentinel` on the Registry; releases come from `terraform-v*` tags |
 
 ## Done
@@ -29,13 +30,13 @@ Each of these is built and tested, and stays off until its setting is in `prod.e
 - **Calm emails:** alerts, grouped outages, account emails, digests and reports share one layout in the app's style, with dark mode.
 - **Open source:** AGPL-3.0, contributing guide, code of conduct, issue and pull request templates, private vulnerability reports, and a self-hosting setup that runs with or without Cloudflare. Plans and billing are gone: everything is free.
 - **Status page updates and subscriptions:** post incident and maintenance updates from the app, and let visitors subscribe by email. Each address is confirmed first, and every email has an unsubscribe link.
+- **Google and GitHub sign-in:** optional per installation (each operator registers their own OAuth apps), with linking and unlinking under Your account.
 - **Phones:** the incident list, on-call and status pages are laid out for small screens, and `/now` is an at-a-glance view (also a shortcut on the installed app).
 
 ## Next
 
 1. **IPDR on real gear:** a FortiGate and Arista switches sending to a real collector, then a review of the export format with whoever will receive it.
-2. **Google and GitHub sign-in**, optional per installation (each operator registers their own OAuth apps).
-3. **A one-command trial:** `docker compose up` with everything on one machine and no domain, for trying Sentinel locally before deploying it.
+2. **A one-command trial:** `docker compose up` with everything on one machine and no domain, for trying Sentinel locally before deploying it.
 
 ## Later
 

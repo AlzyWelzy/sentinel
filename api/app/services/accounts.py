@@ -79,6 +79,7 @@ def user_out(row) -> dict:
         "name": row.name,
         "email_verified": row.email_verified_at is not None,
         "totp_enabled": row.totp_enabled_at is not None,
+        "has_password": row.password_hash is not None,
         "recovery_codes_left": len(getattr(row, "totp_recovery", None) or []),
         "superadmin": bool(row.is_superadmin),
         "created_at": row.created_at.isoformat(),
@@ -148,7 +149,7 @@ async def _sync_superadmin(db: AsyncSession, user) -> bool:
     return want
 
 
-async def _start_session(db: AsyncSession, user, ip: str | None, ua: str | None) -> SignedIn:
+async def start_session(db: AsyncSession, user, ip: str | None, ua: str | None) -> SignedIn:
     refresh = native.new_opaque_token()
     session_id = (
         await db.execute(
@@ -233,7 +234,7 @@ async def verify_email(token: str, ip: str | None, ua: str | None) -> SignedIn:
         user = await _user_by_id(db, user_id)
         if user.disabled_at is not None:
             raise _unauthorized("This account is disabled", "disabled")
-        return await _start_session(db, user, ip, ua)
+        return await start_session(db, user, ip, ua)
 
 
 # ── Sign-in ───────────────────────────────────────────────────────────────────
@@ -244,12 +245,8 @@ async def sign_in(
 ) -> SignedIn:
     async with ServiceSession() as db, db.begin():
         user = await _user_by_email(db, email.strip())
-        if user is not None and user.locked_until is not None and user.locked_until > _now():
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Too many failed attempts. Try again later or reset your password.",
-                headers={"Retry-After": str(int((user.locked_until - _now()).total_seconds()) + 1)},
-            )
+        if user is not None:
+            check_lock(user)
         ok = native.check_password(user.password_hash if user else None, password)
         if user is None or not ok:
             if user is not None:
@@ -262,14 +259,7 @@ async def sign_in(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail={"code": "email_unverified", "message": "Verify your email first"},
             )
-        if user.totp_enabled_at is not None:
-            if not totp_code:
-                raise _unauthorized("Enter the code from your authenticator app", "totp_required")
-            if not _totp_ok(user.totp_secret, totp_code):
-                if not await _use_recovery_code(db, user.id, totp_code):
-                    await _failed(user)
-                    raise _unauthorized("That code isn't right", "totp_invalid")
-                user = await _user_by_id(db, user.id)  # one code fewer
+        user = await second_factor(db, user, totp_code)
         params: dict = {"u": user.id}
         rehash = ""
         if native.password_needs_rehash(user.password_hash):
@@ -279,7 +269,33 @@ async def sign_in(
             text(f"UPDATE users SET failed_logins = 0, locked_until = NULL{rehash} WHERE id = :u"),  # noqa: S608
             params,
         )
-        return await _start_session(db, user, ip, ua)
+        return await start_session(db, user, ip, ua)
+
+
+async def second_factor(db: AsyncSession, user, totp_code: str | None):
+    """The two-factor step of any sign-in (password or provider): passes
+    through users without it, and returns the row again after a recovery
+    code was spent."""
+    if user.totp_enabled_at is None:
+        return user
+    if not totp_code:
+        raise _unauthorized("Enter the code from your authenticator app", "totp_required")
+    if not _totp_ok(user.totp_secret, totp_code):
+        if not await _use_recovery_code(db, user.id, totp_code):
+            await _failed(user)
+            raise _unauthorized("That code isn't right", "totp_invalid")
+        user = await _user_by_id(db, user.id)  # one code fewer
+    return user
+
+
+def check_lock(user) -> None:
+    """Refuse while failed attempts have the account slowed down."""
+    if user.locked_until is not None and user.locked_until > _now():
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed attempts. Try again later or reset your password.",
+            headers={"Retry-After": str(int((user.locked_until - _now()).total_seconds()) + 1)},
+        )
 
 
 async def _failed(user) -> None:

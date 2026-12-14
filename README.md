@@ -67,6 +67,10 @@ status page domains) turn on when you add their keys.
 - Sign up with an email and password (argon2id); the emailed link confirms
   the address and signs you in. Optional TOTP two-factor sign-in, password
   reset, and a list of signed-in browsers you can sign out.
+- Sign in with Google or GitHub, when the installation sets them up
+  (`GOOGLE_CLIENT_ID`, `GITHUB_CLIENT_ID` and their secrets): only a
+  verified address at the provider counts, two-factor still applies, and
+  providers are linked and unlinked under Your account.
 - An **organisation** owns servers, rules, contacts and integrations. You
   can own several and belong to others. Roles: **owner**, **admin**
   (everything but API tokens and deleting the organisation), **member**

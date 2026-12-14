@@ -86,6 +86,13 @@ class Settings(BaseSettings):
     TURNSTILE_SITE_KEY: str = ""
     TURNSTILE_SECRET_KEY: str = ""
     CAPTCHA_DISABLED: bool = False
+    # Sign in with Google or GitHub: each provider is on when both its values
+    # are set. Register <PUBLIC_APP_URL>/api/auth/oauth/<google|github>/callback
+    # as the redirect URI (services/oauth.py).
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: str = ""
+    GITHUB_CLIENT_ID: str = ""
+    GITHUB_CLIENT_SECRET: str = ""
     # Verified accounts with these emails are superadmins (a bootstrap: the
     # flag is stored, and removing an address here revokes it at next sign-in).
     SUPERADMIN_EMAILS: Annotated[list[str], NoDecode] = []

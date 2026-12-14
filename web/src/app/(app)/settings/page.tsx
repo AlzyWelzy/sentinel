@@ -2,8 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 
 import {
   Badge,
@@ -17,9 +17,34 @@ import {
   Table,
 } from "@/components/ui";
 import { CopyBlock } from "@/components/copy-block";
+import { ProviderMark } from "@/components/oauth-buttons";
 import { api, endSession, errorText } from "@/lib/api/client";
 import { ago, dateTime } from "@/lib/format";
+import { linkProvider, oauthErrorText, PROVIDER_NAMES, useProviders } from "@/lib/oauth";
+import type { ProviderId } from "@/lib/oauth";
 import { unwrap } from "@/lib/queries";
+
+/** Back from linking a provider: ?linked=github or ?oauth_error=… */
+function LinkResult() {
+  const params = useSearchParams();
+  const linked = params.get("linked") as ProviderId | null;
+  const failed = params.get("oauth_error");
+  if (linked)
+    return (
+      <div className="mb-4">
+        <Notice tone="ok">
+          {PROVIDER_NAMES[linked] ?? linked} is linked. You can sign in with it now.
+        </Notice>
+      </div>
+    );
+  if (failed)
+    return (
+      <div className="mb-4">
+        <Notice tone="bad">{oauthErrorText(failed, params.get("provider"))}</Notice>
+      </div>
+    );
+  return null;
+}
 
 export default function AccountPage() {
   const qc = useQueryClient();
@@ -47,6 +72,35 @@ export default function AccountPage() {
     qc.invalidateQueries({ queryKey: ["sessions"] });
   };
   const fail = (e: unknown) => setMsg({ tone: "bad", text: errorText(e) });
+
+  const providers = useProviders();
+  const identities = useQuery({
+    queryKey: ["identities"],
+    queryFn: async () => unwrap(await api.GET("/auth/identities")),
+  });
+  const link = useMutation({
+    mutationFn: async (p: ProviderId) => {
+      const problem = await linkProvider(p);
+      if (problem) throw new Error(problem);
+    },
+    onError: (e) => setMsg({ tone: "bad", text: e.message }),
+  });
+  const unlink = useMutation({
+    mutationFn: async (p: ProviderId) =>
+      unwrap(
+        await api.DELETE("/auth/identities/{provider}", { params: { path: { provider: p } } }),
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["identities"] });
+      ok("Unlinked.");
+    },
+    onError: fail,
+  });
+  const setLink = useMutation({
+    mutationFn: async () => unwrap(await api.POST("/auth/password/set-link")),
+    onSuccess: () => ok("Check your email for a link to set your password."),
+    onError: fail,
+  });
 
   const profile = useMutation({
     mutationFn: async () =>
@@ -127,6 +181,9 @@ export default function AccountPage() {
   return (
     <>
       <PageHeader title="Your account" subtitle={`${u.email} · since ${dateTime(u.created_at)}`} />
+      <Suspense>
+        <LinkResult />
+      </Suspense>
       {msg && (
         <div className="mb-4">
           <Notice tone={msg.tone}>{msg.text}</Notice>
@@ -150,36 +207,113 @@ export default function AccountPage() {
           </form>
         </Card>
         <Card title="Password">
-          <form
-            className="space-y-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              password.mutate();
-            }}
-          >
-            <Field label="Current password">
-              <Input
-                type="password"
-                autoComplete="current-password"
-                required
-                value={current}
-                onChange={(e) => setCurrent(e.target.value)}
-              />
-            </Field>
-            <Field label="New password" hint="At least 10 characters. Every browser is signed out.">
-              <Input
-                type="password"
-                autoComplete="new-password"
-                required
-                value={next}
-                onChange={(e) => setNext(e.target.value)}
-              />
-            </Field>
-            <Button type="submit" loading={password.isPending}>
-              Change password
-            </Button>
-          </form>
+          {u.has_password ? (
+            <form
+              className="space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                password.mutate();
+              }}
+            >
+              <Field label="Current password">
+                <Input
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={current}
+                  onChange={(e) => setCurrent(e.target.value)}
+                />
+              </Field>
+              <Field
+                label="New password"
+                hint="At least 10 characters. Every browser is signed out."
+              >
+                <Input
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  value={next}
+                  onChange={(e) => setNext(e.target.value)}
+                />
+              </Field>
+              <Button type="submit" loading={password.isPending}>
+                Change password
+              </Button>
+            </form>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-sm text-ink-2">
+                You sign in with{" "}
+                {identities.data?.map((i) => PROVIDER_NAMES[i.provider]).join(" or ") ||
+                  "a sign-in provider"}
+                . Set a password to sign in with your email too; turning off two-factor and deleting
+                your account ask for it.
+              </p>
+              <Button onClick={() => setLink.mutate()} loading={setLink.isPending}>
+                Email me a link to set one
+              </Button>
+            </div>
+          )}
         </Card>
+        {providers.data?.length || identities.data?.length ? (
+          <Card title="Sign-in methods" pad={false}>
+            <Table>
+              <tbody>
+                {(Object.keys(PROVIDER_NAMES) as ProviderId[])
+                  .filter(
+                    (p) =>
+                      providers.data?.some((x) => x.id === p) ||
+                      identities.data?.some((i) => i.provider === p),
+                  )
+                  .map((p) => {
+                    const linked = identities.data?.find((i) => i.provider === p);
+                    const last = !u.has_password && identities.data?.length === 1;
+                    return (
+                      <tr key={p}>
+                        <td>
+                          <span className="flex items-center gap-2 text-sm">
+                            <ProviderMark provider={p} />
+                            {PROVIDER_NAMES[p]}
+                          </span>
+                          <p className="text-xs text-ink-3">
+                            {linked
+                              ? `${linked.email ?? "Linked"} · ${
+                                  linked.last_used_at
+                                    ? `used ${ago(linked.last_used_at)}`
+                                    : `linked ${ago(linked.created_at)}`
+                                }`
+                              : "Not linked"}
+                          </p>
+                        </td>
+                        <td className="text-right">
+                          {linked ? (
+                            <Button
+                              variant="ghost"
+                              disabled={last}
+                              title={
+                                last ? "Your only way to sign in: set a password first" : undefined
+                              }
+                              loading={unlink.isPending && unlink.variables === p}
+                              onClick={() => unlink.mutate(p)}
+                            >
+                              Unlink
+                            </Button>
+                          ) : (
+                            <Button
+                              loading={link.isPending && link.variables === p}
+                              onClick={() => link.mutate(p)}
+                            >
+                              Link
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </Table>
+          </Card>
+        ) : null}
         <Card
           title={
             <span className="flex items-center gap-2">

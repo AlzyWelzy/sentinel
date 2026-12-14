@@ -72,6 +72,7 @@ class UserOut(BaseModel):
     name: str | None
     email_verified: bool
     totp_enabled: bool
+    has_password: bool = True
     recovery_codes_left: int = 0
     superadmin: bool
     created_at: datetime
