@@ -47,6 +47,11 @@ Agent 0.13.2.
   dumps (`loglevel=debug`) or prose ("Battery level: critical"); pino and
   bunyan's numeric levels (`"level":50`) count, and a value cut off at the
   300-byte head isn't guessed from its first letters.
+- **A slow browser start no longer turns Chromium's sandbox off for good:**
+  two starts that timed out (a loaded machine) made browser checks fall back
+  to running without the sandbox and keep doing so until the agent
+  restarted. Only a sandboxed start that Chromium refuses (it exits, as
+  under Ubuntu 24.04's AppArmor) leads there now.
 
 ## 0.15.0, 2026-12-14
 
