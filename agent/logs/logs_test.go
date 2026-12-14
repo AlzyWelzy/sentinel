@@ -123,6 +123,21 @@ func TestDetectLevel(t *testing.T) {
 	}
 }
 
+func TestStatedLevel(t *testing.T) {
+	for line, want := range map[string]string{
+		`time=2026-12-14T03:48:18Z level=WARN msg="log push failed"`: "warning",
+		`{"time":"x","level":"ERROR","msg":"boom"}`:                  "error",
+		`lvl=dbug msg=x`:                           "",
+		`severity: info started`:                   "info",
+		`Finished sentinel-agent-watchdog.service`: "",
+		`relevel=warn is not a field`:              "",
+	} {
+		if got := StatedLevel(line); got != want {
+			t.Errorf("%q: got %q want %q", line, got, want)
+		}
+	}
+}
+
 func TestWalkDirsSkipsCopiesBinaryAndJournalDuplicates(t *testing.T) {
 	d := t.TempDir()
 	w := func(p, body string) {

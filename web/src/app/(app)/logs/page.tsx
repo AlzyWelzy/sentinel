@@ -106,7 +106,7 @@ export default function LogsPage() {
             {logs.data.lines.map((l, i) => (
               <div
                 key={`${l.ts}-${i}`}
-                className="flex gap-3 border-b border-line px-4 py-1.5 hover:bg-panel-2/60"
+                className="flex items-start gap-3 border-b border-line px-4 py-1.5 hover:bg-panel-2/60"
               >
                 <span className="shrink-0 text-ink-3">{new Date(l.ts / 1e6).toLocaleString()}</span>
                 <span className="w-24 shrink-0 truncate text-ink-2">{l.hostname}</span>

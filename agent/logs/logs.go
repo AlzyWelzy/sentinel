@@ -416,6 +416,22 @@ func DetectLevel(line string) string {
 	return ""
 }
 
+var statedLevelRE = regexp.MustCompile(`(?i)(?:^|[\s{,])"?(?:level|lvl|severity|loglevel)"?\s*[=:]\s*"?([a-z]+)`)
+
+// StatedLevel is the level a structured line names in a field (logfmt
+// level=warn, JSON "level":"error"), or "" when it names none.
+func StatedLevel(line string) string {
+	head := line
+	if len(head) > 300 {
+		head = head[:300]
+	}
+	m := statedLevelRE.FindStringSubmatch(head)
+	if m == nil {
+		return ""
+	}
+	return DetectLevel(m[1])
+}
+
 // journalLevel maps syslog priorities (0 emerg … 7 debug).
 func journalLevel(p string) string {
 	switch p {

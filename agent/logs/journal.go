@@ -75,6 +75,12 @@ func readJournal(cursor string, max int) ([]proto.LogEntry, string, error) {
 		level := journalLevel(e.Priority)
 		if level == "" {
 			level = DetectLevel(msg)
+		} else if level == "info" {
+			// Whatever a service prints is priority 6: a level the line
+			// states itself (level=warn, "level":"error") says more.
+			if l := StatedLevel(msg); l != "" {
+				level = l
+			}
 		}
 		entries = append(entries, proto.LogEntry{TimestampNs: us * 1000, Source: source, Level: level, Line: clip(msg)})
 		if len(entries) >= max {
