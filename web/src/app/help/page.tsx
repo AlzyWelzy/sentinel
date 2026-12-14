@@ -116,6 +116,16 @@ export default async function Help() {
           installer sets up the ones it detects. Test them with <code>sentinel-agent plugins</code>.
         </li>
         <li>
+          Nginx needs a status page. If your config has none and includes no <code>conf.d</code>{" "}
+          directory, add this inside a <code>server</code> block, reload nginx and run{" "}
+          <code>sudo sentinel-agent autoconfig</code>:
+          <pre>{`location = /nginx_status {
+    stub_status;
+    allow 127.0.0.1;
+    deny all;
+}`}</pre>
+        </li>
+        <li>
           Logs: the installer turns on <code>/var/log</code> and the journal; edit{" "}
           <code>/etc/sentinel/logs.conf</code> to change what&apos;s sent.
         </li>

@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/AlzyWelzy/sentinel/agent/plugins"
@@ -173,7 +174,11 @@ func autoconfigure(dir, svcUser string, noLogs bool) bool {
 	}
 	if !noLogs {
 		lc := filepath.Join(dir, "logs.conf")
-		note(writeNew(lc, logsConf(), 0o644, "") || refreshLogsConf(lc), "log shipping on: journal and /var/log")
+		what := "/var/log"
+		if strings.Contains(logsConf(), "journal = true") {
+			what = "the journal and /var/log"
+		}
+		note(writeNew(lc, logsConf(), 0o644, "") || refreshLogsConf(lc), "log shipping on: "+what)
 	}
 	if portFree("127.0.0.1:4318") {
 		note(writeNew(filepath.Join(dir, "apm.conf"), autoconfigNote+"\nlisten = 127.0.0.1:4318\n", 0o644, ""), "APM receiver on 127.0.0.1:4318")
@@ -254,8 +259,13 @@ func nginxStatus() string {
 			return u
 		}
 	}
-	conf := "/etc/nginx/conf.d/sentinel-status.conf"
-	if !exists("/etc/nginx/conf.d") || exists(conf) {
+	conf := nginxConfDir()
+	if conf == "" {
+		fmt.Println("autoconfig: nginx found, but it has no stub_status page and no conf.d directory its config includes: add one (see the guide)")
+		return ""
+	}
+	conf = filepath.Join(conf, "sentinel-status.conf")
+	if exists(conf) {
 		return ""
 	}
 	body := autoconfigNote + "\n# Local-only status page for the Sentinel agent.\n" +
@@ -274,6 +284,22 @@ func nginxStatus() string {
 	return ""
 }
 
+// nginxConfDir is a conf.d directory the main nginx config includes:
+// /etc/nginx on Linux and OpenBSD, /usr/local/etc/nginx on FreeBSD and
+// NetBSD's pkgsrc (/usr/pkg/etc/nginx).
+func nginxConfDir() string {
+	for _, base := range []string{"/etc/nginx", "/usr/local/etc/nginx", "/usr/pkg/etc/nginx"} {
+		main, err := os.ReadFile(filepath.Join(base, "nginx.conf"))
+		if err != nil || !exists(filepath.Join(base, "conf.d")) {
+			continue
+		}
+		if strings.Contains(string(main), "conf.d/") {
+			return filepath.Join(base, "conf.d")
+		}
+	}
+	return ""
+}
+
 // setupPostgres gives the agent's OS user a login role with pg_monitor; it
 // connects over the local socket with peer auth, so no password is stored.
 func setupPostgres(svcUser string) string {
@@ -281,7 +307,13 @@ func setupPostgres(svcUser string) string {
 	if !ok {
 		return ""
 	}
-	if _, err := user.Lookup("postgres"); err != nil {
+	pg, err := user.Lookup("postgres")
+	if err != nil {
+		return ""
+	}
+	uid, uerr := strconv.ParseUint(pg.Uid, 10, 32)
+	gid, gerr := strconv.ParseUint(pg.Gid, 10, 32)
+	if uerr != nil || gerr != nil {
 		return ""
 	}
 	sock := firstExisting("/var/run/postgresql", "/run/postgresql", "/tmp/.s.PGSQL.5432")
@@ -294,7 +326,11 @@ func setupPostgres(svcUser string) string {
 	sql := fmt.Sprintf(`DO $$BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '%[1]s') THEN CREATE ROLE "%[1]s" LOGIN; END IF; END$$;
 GRANT pg_monitor TO "%[1]s";
 `, svcUser)
-	cmd := exec.Command("su", "-s", "/bin/sh", "postgres", "-c", psql+" -X -q -v ON_ERROR_STOP=1 -d postgres")
+	// psql runs as postgres itself (peer auth), not through su: its options
+	// differ between Linux and the BSDs, and postgres may have no shell.
+	cmd := exec.Command(psql, "-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", "postgres")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid)}}
+	cmd.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=/", "PGHOST=" + sock}
 	cmd.Stdin = strings.NewReader(sql)
 	cmd.Dir = "/"
 	if out, err := cmd.CombinedOutput(); err != nil {

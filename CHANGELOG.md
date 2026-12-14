@@ -53,6 +53,20 @@ where they change.
   the nodes, and DEPLOYMENT.md has "More nodes" (including moving a swarm
   set up on 127.0.0.1 to its private address).
 
+### Fixed (found by installing on real machines)
+
+- **Windows servers ship their Event Log from the start:** `install.ps1`
+  runs autoconfig after registering (`-NoAutoconfig` opts out), so
+  `logs.conf` reads System and Application without waiting for an update.
+- **FreeBSD and the other BSDs (agent 0.13.1):** PostgreSQL monitoring is
+  set up without `su` (whose options differ there); nginx's `conf.d` is
+  found under `/usr/local/etc/nginx` and `/usr/pkg/etc/nginx`, and where
+  there's none autoconfig says what to add (the guide shows it); the log
+  message no longer mentions a journal the BSDs don't have.
+- **Journal lines take the level they state** (`level=warn`,
+  `"level":"error"`) instead of the journal's default info, and level badges
+  in the log list stay round on wrapped lines.
+
 ## 0.14.1, 2026-12-13
 
 - Migration 0044 drops the billing table (`billing_events`) and the tenant
