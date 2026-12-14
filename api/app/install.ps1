@@ -1,9 +1,9 @@
 # Sentinel agent installer for Windows (Server 2016+ / Windows 10+), run as Administrator:
-#   & ([scriptblock]::Create((irm __DOWNLOAD_URL__/install.ps1))) -Key <install key> [-Tags web,production]
+#   & ([scriptblock]::Create((irm __DOWNLOAD_URL__/install.ps1))) -Key <install key> [-Tags web,production] [-NoAutoconfig]
 #   & ([scriptblock]::Create((irm __DOWNLOAD_URL__/install.ps1))) -Uninstall [-KeepConfig]
 #
 # Served by the Sentinel API with the URLs below filled in from its config.
-param([string]$Key = '', [string]$Tags = '', [switch]$Uninstall, [switch]$KeepConfig)
+param([string]$Key = '', [string]$Tags = '', [switch]$NoAutoconfig, [switch]$Uninstall, [switch]$KeepConfig)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # makes Invoke-WebRequest much faster
@@ -84,6 +84,15 @@ $registerArgs = @('register', '--url', $IngestUrl, '--key', $Key, '--state-dir',
 if ($Tags) { $registerArgs += @('--tags', $Tags) }
 & $Bin @registerArgs
 if ($LASTEXITCODE -ne 0) { throw 'sentinel: registration failed' }
+
+# Event Log shipping (System and Application) and read access for the
+# agent's account, now rather than at the first hourly update. -NoAutoconfig
+# turns it off for this server, updates included.
+if ($NoAutoconfig) {
+    & $Bin autoconfig --off
+} else {
+    & $Bin autoconfig --if-due
+}
 
 $binPath = "`"$Bin`" run --state-dir `"$StateDir`""
 if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {

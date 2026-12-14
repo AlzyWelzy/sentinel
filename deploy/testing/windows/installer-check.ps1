@@ -16,6 +16,10 @@ Write-Host '== checks'
 $svc = Get-Service sentinel-agent -ErrorAction SilentlyContinue
 if (-not $svc -or $svc.Status -ne 'Running') { Fail 'service is not running' }
 if (-not (Get-ScheduledTask -TaskName 'Sentinel agent update' -ErrorAction SilentlyContinue)) { Fail 'no update task' }
+# Autoconfig ran at install, not only at the first hourly update.
+$logsConf = Join-Path $env:ProgramData 'Sentinel\conf\logs.conf'
+if (-not (Select-String -Path $logsConf -Pattern 'eventlog' -Quiet -ErrorAction SilentlyContinue)) { Fail 'no event log shipping in logs.conf' }
+if (-not (Get-LocalGroupMember -SID S-1-5-32-573 -ErrorAction SilentlyContinue | Where-Object { $_.SID.Value -eq 'S-1-5-19' })) { Fail 'the agent account cannot read the event log' }
 $deadline = (Get-Date).AddSeconds(60)
 while ((Invoke-RestMethod "$Stub/pushes") -eq 0) {
     if ((Get-Date) -gt $deadline) { Fail 'the agent sent no metrics in 60 s' }
