@@ -246,6 +246,34 @@ func refreshLogsConf(path string) bool {
 	return os.WriteFile(path, []byte(want), 0o644) == nil
 }
 
+// nginxRunning: a live master process is named in nginx's pid file (the
+// configured --pid-path, or a usual place).
+func nginxRunning() bool {
+	paths := append([]string(nil), nginxPidPaths...)
+	if nginx, ok := findTool("nginx"); ok {
+		out, _ := exec.Command(nginx, "-V").CombinedOutput() // prints to stderr
+		for _, f := range strings.Fields(string(out)) {
+			if p, ok := strings.CutPrefix(f, "--pid-path="); ok {
+				paths = append([]string{p}, paths...)
+			}
+		}
+	}
+	for _, p := range paths {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+		if err != nil || pid <= 1 {
+			continue
+		}
+		if err := syscall.Kill(pid, 0); err == nil || errors.Is(err, syscall.EPERM) {
+			return true
+		}
+	}
+	return false
+}
+
 // nginxStatus finds a stub_status page, adding a local-only one if nginx
 // has none. A config nginx rejects, or one whose page then doesn't answer,
 // is removed again.
@@ -297,6 +325,7 @@ func nginxStatus() string {
 }
 
 var (
+	nginxPidPaths   = []string{"/run/nginx.pid", "/var/run/nginx.pid", "/var/run/nginx/nginx.pid", "/usr/local/var/run/nginx.pid"}
 	nginxStatusAddr = "127.0.0.1:8899"
 	nginxReloadWait = time.Second
 	// nginxBases hold nginx.conf: /etc/nginx on Linux and OpenBSD,
@@ -842,7 +871,9 @@ func detectServices(dir, svcUser string, note func(bool, string)) map[string]boo
 			try("redis", "address = "+addr+"\npassword = "+pw+"\n", 0o640, svcUser, true)
 		}
 	}
-	if !tried["nginx"] && has("nginx") && attempt("nginx") {
+	// nginx too counts as tried only once it runs: installed and started
+	// later, it's set up on a later run.
+	if !tried["nginx"] && has("nginx") && nginxRunning() && attempt("nginx") {
 		if url := nginxStatus(); url != "" {
 			try("nginx", "url = "+url+"\n", 0o644, "", true)
 		}

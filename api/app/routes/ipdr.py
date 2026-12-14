@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from ipaddress import ip_network
 from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, text
 
@@ -37,6 +37,20 @@ def _person(t: TenantContext, roles: set[str]) -> tuple[uuid.UUID, str]:
     if p.user_id is None or p.api_token_id is not None or p.impersonation_id is not None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "IPDR needs a signed-in member, by name")
     return uuid.UUID(p.user_id), p.email or p.name or p.user_id
+
+
+# As dependencies, so the role is checked before the body is read: someone
+# without it gets 403, not a 422 about the fields.
+async def _searcher(t: Tenant) -> tuple[uuid.UUID, str]:
+    return _person(t, ipdr.SEARCH_ROLES)
+
+
+async def _approver(t: Tenant) -> tuple[uuid.UUID, str]:
+    return _person(t, ipdr.APPROVER_ROLES)
+
+
+Searcher = Annotated[tuple[uuid.UUID, str], Depends(_searcher)]
+Approver = Annotated[tuple[uuid.UUID, str], Depends(_approver)]
 
 
 async def _settings(t: TenantContext) -> Any:
@@ -116,8 +130,8 @@ async def get_settings(t: Tenant) -> SettingsOut:
 
 
 @router.put("/settings")
-async def put_settings(body: SettingsIn, t: Tenant) -> SettingsOut:
-    uid, actor = _person(t, ipdr.APPROVER_ROLES)
+async def put_settings(who: Approver, body: SettingsIn, t: Tenant) -> SettingsOut:
+    uid, actor = who
     if body.enabled and not clickhouse.enabled():
         raise HTTPException(422, "This server has no evidence store (CLICKHOUSE_URL)")
     if body.collector_host_id is not None:
@@ -244,8 +258,8 @@ def _query(t: TenantContext, b: "SearchIn | ExportIn") -> tuple[str, str, dict[s
 
 
 @router.post("/search")
-async def search(body: SearchIn, t: Tenant) -> SearchOut:
-    uid, actor = _person(t, ipdr.SEARCH_ROLES)
+async def search(who: Searcher, body: SearchIn, t: Tenant) -> SearchOut:
+    uid, actor = who
     await _enabled(t)
     table, where, params = _query(t, body)
     try:
@@ -274,8 +288,8 @@ class HistoryIn(BaseModel):
 
 
 @router.post("/ip-history")
-async def ip_history(body: HistoryIn, t: Tenant) -> SearchOut:
-    uid, actor = _person(t, ipdr.SEARCH_ROLES)
+async def ip_history(who: Searcher, body: HistoryIn, t: Tenant) -> SearchOut:
+    uid, actor = who
     await _enabled(t)
     start, end = _window(t, body.start, body.end)
     try:
@@ -430,10 +444,10 @@ async def _build(t: TenantContext, export_id: uuid.UUID, params: dict, manifest:
 
 
 @router.post("/exports", status_code=status.HTTP_201_CREATED)
-async def create_export(body: ExportIn, t: Tenant) -> ExportOut:
+async def create_export(who: Searcher, body: ExportIn, t: Tenant) -> ExportOut:
     """Small exports are built at once; above the organisation's threshold
     an owner or admin other than the requester has to approve first."""
-    uid, actor = _person(t, ipdr.SEARCH_ROLES)
+    uid, actor = who
     await _enabled(t)
     table, where, qp = _query(t, body)
     try:
@@ -529,8 +543,10 @@ class DecisionIn(BaseModel):
 
 
 @router.post("/exports/{export_id}/decision")
-async def decide_export(export_id: uuid.UUID, body: DecisionIn, t: Tenant) -> ExportOut:
-    uid, actor = _person(t, ipdr.APPROVER_ROLES)
+async def decide_export(
+    export_id: uuid.UUID, who: Approver, body: DecisionIn, t: Tenant
+) -> ExportOut:
+    uid, actor = who
     row = (
         await t.db.execute(
             text(

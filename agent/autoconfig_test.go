@@ -5,7 +5,9 @@ package main
 import (
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -137,5 +139,34 @@ func TestPostgresSocket(t *testing.T) {
 	touch(filepath.Join(b, ".s.PGSQL.5432"))
 	if d, p := postgresSocket(); d != b || p != "5432" {
 		t.Fatalf("got %q %q", d, p)
+	}
+}
+
+func TestNginxRunningNeedsALiveMaster(t *testing.T) {
+	dir := t.TempDir()
+	pidFile := filepath.Join(dir, "nginx.pid")
+	old := nginxPidPaths
+	t.Cleanup(func() { nginxPidPaths = old })
+	nginxPidPaths = []string{pidFile}
+
+	if nginxRunning() {
+		t.Fatal("no pid file: not running")
+	}
+	// A process that has exited: installed, stopped, stale pid file.
+	cmd := exec.Command("true")
+	if err := cmd.Run(); err != nil {
+		t.Skip("no true binary:", err)
+	}
+	os.WriteFile(pidFile, []byte(strconv.Itoa(cmd.Process.Pid)+"\n"), 0o644)
+	if nginxRunning() {
+		t.Fatal("a stale pid file must not count as running")
+	}
+	os.WriteFile(pidFile, []byte(strconv.Itoa(os.Getpid())+"\n"), 0o644)
+	if !nginxRunning() {
+		t.Fatal("a live process must count as running")
+	}
+	os.WriteFile(pidFile, []byte("garbage"), 0o644)
+	if nginxRunning() {
+		t.Fatal("an unreadable pid must not count")
 	}
 }
