@@ -16,7 +16,12 @@ services:
       - { target: 443, published: 443, protocol: tcp, mode: host }
       - { target: 443, published: 443, protocol: udp, mode: host }
     deploy:
-      # a port in host mode can't be held by two tasks at once
+      # One Caddy, on the node DNS points at, holding its certificates in
+      # its volume there. A port in host mode can't be held by two tasks
+      # at once, hence stop-first.
+      replicas: 1
+      placement:
+        constraints: [node.labels.sentinel.db == true]
       update_config: { order: stop-first }
 
   cloudflared:

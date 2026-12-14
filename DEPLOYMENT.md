@@ -4,7 +4,7 @@ How to run your own Sentinel on one server: Docker Swarm with a single node, Cad
 (with its own HTTPS certificates, or behind a Cloudflare Tunnel), and
 nightly backups that are restored to prove they work. Everything here is
 free software; you need a server, a domain and an SMTP account. The same stack scales
-to more nodes later (the stateless services take `replicas`; the stores stay
+to more nodes later (section 11: the stateless services spread out; the stores stay
 on the node labelled `sentinel.db`).
 
 ## 1. Server
@@ -17,7 +17,8 @@ on the node labelled `sentinel.db`).
 - Install Docker Engine, then:
 
 ```sh
-docker swarm init
+# the server's private address, so more nodes can join later (section 11)
+docker swarm init --advertise-addr <private IP>
 docker node update --label-add sentinel.db=true "$(docker node ls -q)"
 ```
 
@@ -259,6 +260,37 @@ their next config refresh; an hour to be safe).
 | `WEBHOOK_SIGNING_SECRET` | Change, deploy, tell webhook customers the new value |
 | Database passwords | `ALTER ROLE … PASSWORD` in Postgres, update `prod.env`, deploy |
 | SMTP, Turnstile, VAPID | Change at the provider, update `prod.env`, deploy (new VAPID keys mean browsers subscribe again) |
+
+## 11. More nodes
+
+One node carries a few hundred servers. A second one adds room and keeps
+the app answering while either node restarts; the stores (Postgres, Redis,
+VictoriaMetrics, VictoriaLogs, Tempo, ClickHouse and the backups) stay on
+the node labelled `sentinel.db`, so that node remains the one that has to
+be up.
+
+1. Make the new machine reachable from the first on the private network
+   (Swarm uses TCP 2377, TCP and UDP 7946, and UDP 4789 between nodes;
+   keep them closed to the internet) and install the same Docker Engine.
+2. If the first node was set up with `docker swarm init` and no address,
+   `docker info --format '{{.Swarm.NodeAddr}}'` may print `127.0.0.1`, and
+   nothing can join it. Move it to its private address; services, configs
+   and volumes stay as they are (take a dump first all the same):
+
+   ```sh
+   docker swarm init --force-new-cluster --advertise-addr <private IP>
+   ```
+
+3. On the first node, `docker swarm join-token worker`; run the printed
+   `docker swarm join …` on the new one.
+4. Redeploy (section 5). The stateless services (web, api, ingest,
+   alerter, jobs, Caddy behind a tunnel, cloudflared) spread over both
+   nodes as their tasks are replaced; `docker service update --force
+   sentinel_<name>` spreads one right away.
+
+The new node needs no files from `/srv/sentinel`: autoupdate and the
+backups run on the first node only. Serving directly (no tunnel), DNS
+points at the first node and Caddy stays there.
 
 ## Scheduled jobs on the server
 

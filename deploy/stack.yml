@@ -46,7 +46,12 @@ services:
     volumes:
       - caddy-data:/data
     networks: [edge]
-    deploy: *rolling
+    deploy:
+      <<: *rolling
+      # Behind the tunnel Caddy keeps no state (Cloudflare holds the
+      # certificates), so two replicas spread over the nodes. Serving
+      # directly, stack.direct.yml pins one to the data node.
+      replicas: 2
 
   # The way in: an outbound connection to Cloudflare, nothing listening.
   # The tunnel's routes (hostnames to http://caddy:80) live in Cloudflare.
@@ -80,6 +85,8 @@ services:
       restart_policy:
         condition: any
         delay: 5s
+      placement:
+        constraints: [node.labels.sentinel.db == true]
 
   api:
     image: ${REGISTRY:-ghcr.io/alzywelzy}/sentinel-api:${SENTINEL_VERSION:?}
