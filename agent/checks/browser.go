@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -161,12 +162,32 @@ func (s *pageStats) listen(ev any) {
 
 var errNoChromium = errors.New("no Chromium on this machine: install chromium (or google-chrome), or set a remote browser")
 
-// noSandbox is set once Chromium has failed to start with its sandbox here.
+// noSandbox is set once Chromium has started here only without its sandbox.
 var noSandbox atomic.Bool
+
+// overSocket is set once Chromium has started here only with a debugging
+// port: a Chromium installed as a snap (Ubuntu's chromium-browser) can't use
+// the pipe, whose file descriptors confinement doesn't pass on.
+var overSocket atomic.Bool
+
+// launch is one way to start Chromium.
+type launch struct{ unsandboxed, socket bool }
+
+// launches lists the ways to try, the one that worked last first.
+func launches() []launch {
+	cur := launch{noSandbox.Load(), overSocket.Load()}
+	out := []launch{cur}
+	for _, l := range []launch{{cur.unsandboxed, true}, {true, cur.socket}, {true, true}} {
+		if !slices.Contains(out, l) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
 
 // startBrowser launches (or connects to) a browser and opens a tab with
 // network and runtime events on.
-func startBrowser(ctx context.Context, p map[string]string, proxy string, stats *pageStats, unsandboxed bool) (context.Context, func(), error) {
+func startBrowser(ctx context.Context, p map[string]string, proxy string, stats *pageStats, how launch) (context.Context, func(), error) {
 	var alloc context.Context
 	var cancelAlloc context.CancelFunc
 	if ws := p["browser_ws"]; ws != "" {
@@ -180,13 +201,17 @@ func startBrowser(ctx context.Context, p map[string]string, proxy string, stats 
 		opts = append(opts,
 			chromedp.ExecPath(bin),
 			chromedp.WindowSize(browserViewportW, browserViewportH),
-			// Chromium talks over a pipe (no debugging port is opened).
+			// Chromium talks over a pipe (no debugging port is opened),
+			// or over a loopback debugging port where the pipe can't work.
 			chromedp.StartTimeout(15*time.Second),
 			chromedp.Flag("force-webrtc-ip-handling-policy", "disable_non_proxied_udp"),
 			chromedp.Flag("webrtc-ip-handling-policy", "disable_non_proxied_udp"),
 			chromedp.Flag("disable-features", "WebRtcHideLocalIpsWithMdns,Translate,MediaRouter"),
 		)
-		if unsandboxed || os.Geteuid() == 0 || os.Getenv("SENTINEL_BROWSER_NO_SANDBOX") == "1" {
+		if how.socket {
+			opts = append(opts, remote.WebSocket, chromedp.WSURLReadTimeout(15*time.Second))
+		}
+		if how.unsandboxed || os.Geteuid() == 0 || os.Getenv("SENTINEL_BROWSER_NO_SANDBOX") == "1" {
 			opts = append(opts, chromedp.NoSandbox)
 		}
 		if p["tls_skip_verify"] == "true" {
@@ -248,13 +273,35 @@ func (r *Runner) checkBrowser(ctx context.Context, c proto.Check) (out outcome) 
 		proxy = addr
 	}
 	stats := &pageStats{}
-	bctx, closeBrowser, err := startBrowser(ctx, p, proxy, stats, noSandbox.Load())
-	if err != nil && !errors.Is(err, errNoChromium) && p["browser_ws"] == "" && !noSandbox.Load() {
-		// Ubuntu 24.04 (AppArmor) and many containers refuse the user
-		// namespaces Chromium's sandbox needs: run without it from now on.
+	// Ubuntu 24.04 (AppArmor) and many containers refuse the user namespaces
+	// Chromium's sandbox needs, and a snap Chromium can't use the pipe: try
+	// the other ways, and keep the first that works for the next checks.
+	tries := launches()
+	if p["browser_ws"] != "" {
+		tries = tries[:1]
+	}
+	var bctx context.Context
+	closeBrowser := func() {}
+	err = nil
+	for i, how := range tries {
+		var e error
+		bctx, closeBrowser, e = startBrowser(ctx, p, proxy, stats, how)
+		if e == nil {
+			if i > 0 {
+				noSandbox.Store(how.unsandboxed)
+				overSocket.Store(how.socket)
+			}
+			err = nil
+			break
+		}
 		closeBrowser()
-		noSandbox.Store(true)
-		bctx, closeBrowser, err = startBrowser(ctx, p, proxy, stats, true)
+		closeBrowser = func() {}
+		if err == nil {
+			err = e // report the first failure: the usual way's
+		}
+		if errors.Is(e, errNoChromium) || ctx.Err() != nil {
+			break
+		}
 	}
 	defer closeBrowser()
 	if errors.Is(err, errNoChromium) {

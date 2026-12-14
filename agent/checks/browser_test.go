@@ -152,12 +152,43 @@ func TestBrowserWithoutSandbox(t *testing.T) {
 	}
 	t.Setenv("SENTINEL_CHROME", wrapper)
 	noSandbox.Store(false)
-	t.Cleanup(func() { noSandbox.Store(false) })
+	overSocket.Store(false)
+	t.Cleanup(func() { noSandbox.Store(false); overSocket.Store(false) })
 	srv := browserServer()
 	defer srv.Close()
 	r := NewRunner("test")
 	res := runOne(t, r, proto.Check{ID: "s", Type: "browser", Target: srv.URL + "/", Params: map[string]string{"keyword": "Sign in"}})
 	if !res.OK || !noSandbox.Load() {
 		t.Fatalf("no fallback: %+v", res)
+	}
+}
+
+// A snap Chromium can't use the pipe: the check falls back to a debugging
+// port and keeps using it.
+func TestBrowserOverSocket(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the wrapper is a shell script")
+	}
+	needChromium(t)
+	real := findChromium()
+	wrapper := filepath.Join(t.TempDir(), "chromium")
+	script := "#!/bin/sh\ncase \"$*\" in *--remote-debugging-pipe*) echo 'pipe refused' >&2; exit 1 ;; esac\nexec \"" + real + "\" \"$@\"\n"
+	if err := os.WriteFile(wrapper, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SENTINEL_CHROME", wrapper)
+	noSandbox.Store(false)
+	overSocket.Store(false)
+	t.Cleanup(func() { noSandbox.Store(false); overSocket.Store(false) })
+	srv := browserServer()
+	defer srv.Close()
+	r := NewRunner("test")
+	res := runOne(t, r, proto.Check{ID: "w", Type: "browser", Target: srv.URL + "/", Params: map[string]string{"keyword": "Sign in"}})
+	if !res.OK || !overSocket.Load() {
+		t.Fatalf("no fallback to a debugging port: %+v", res)
+	}
+	res = runOne(t, r, proto.Check{ID: "w2", Type: "browser", Target: srv.URL + "/", Params: map[string]string{"keyword": "Sign in"}})
+	if !res.OK {
+		t.Fatalf("second check over the socket: %+v", res)
 	}
 }

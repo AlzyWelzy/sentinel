@@ -41,7 +41,10 @@ where they change.
   check behaves as before: the same Chromium flags and proxy guard, the
   retry without the sandbox, the same metrics, steps and screenshot, and
   remote browsers through `browser_ws`. Chromium now talks to the agent over
-  a pipe, so the agent no longer opens a local debugging port for it.
+  a pipe, so the agent no longer opens a local debugging port for it, except
+  where the pipe can't work (a snap Chromium, as Ubuntu installs it): there it
+  falls back to a loopback port, and to no sandbox where that's refused, and
+  remembers what worked.
 - **Web dependencies are up to date** (Next.js 16.5, ESLint 10, React Query
   5.108); TypeScript stays on 5 until the typed-client generator accepts 7.
 - **Deployment grows to more nodes:** ClickHouse stays on the data node with
