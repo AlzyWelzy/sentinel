@@ -3,6 +3,19 @@
 Sentinel's releases. Agent versions are separate (`agent/VERSION`) and noted
 where they change.
 
+## Unreleased
+
+Agent 0.13.2.
+
+### Fixed
+
+- **The agent finds packaged tools on the BSDs:** FreeBSD's service(8) and
+  cron start the agent and its hourly update with a PATH that leaves out
+  `/usr/local`, so sudo, psql and mysql in `/usr/local/bin` (NetBSD:
+  `/usr/pkg`) weren't found: SMART through sudo failed, and every
+  hourly update tried to install sudo again. The agent now adds those
+  directories to its PATH.
+
 ## 0.15.0, 2026-12-14
 
 ### Added

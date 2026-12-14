@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 )
 
 const exeSuffix = ""
@@ -41,13 +43,34 @@ func restartService(name string) error {
 	return errors.New("no supported init system found to restart " + name)
 }
 
+// systemDirs hold what the agent runs (sudo, psql, nginx, smartctl), and
+// the BSDs keep packages outside the base system: /usr/local on FreeBSD and
+// OpenBSD, /usr/pkg on NetBSD.
+var systemDirs = []string{"/usr/local/sbin", "/usr/local/bin", "/usr/pkg/sbin", "/usr/pkg/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"}
+
+// withSystemDirs appends the systemDirs that path lacks. FreeBSD's service(8)
+// (/sbin:/bin:/usr/sbin:/usr/bin) and cron start the agent and its hourly
+// update without /usr/local, where sudo, psql and mysql are.
+func withSystemDirs(path string) string {
+	have := filepath.SplitList(path)
+	out := slices.DeleteFunc(slices.Clone(have), func(d string) bool { return d == "" })
+	for _, d := range systemDirs {
+		if !slices.Contains(have, d) {
+			out = append(out, d)
+		}
+	}
+	return strings.Join(out, string(os.PathListSeparator))
+}
+
+func setSystemPath() { os.Setenv("PATH", withSystemDirs(os.Getenv("PATH"))) }
+
 // findTool looks in PATH and then the usual sbin directories: cron and
 // non-interactive root shells (NetBSD in particular) often leave those out.
 func findTool(name string) (string, bool) {
 	if path, err := exec.LookPath(name); err == nil {
 		return path, true
 	}
-	for _, dir := range []string{"/usr/sbin", "/sbin", "/usr/local/sbin", "/usr/bin", "/bin"} {
+	for _, dir := range systemDirs {
 		path := filepath.Join(dir, name)
 		if info, err := os.Stat(path); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
 			return path, true

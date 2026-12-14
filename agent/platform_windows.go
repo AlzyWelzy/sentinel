@@ -41,6 +41,8 @@ func defaultConfigDir() string { return filepath.Join(defaultStateDir(), "conf")
 
 func defaultServiceUser() string { return "LocalService" }
 
+func setSystemPath() {}
+
 // findTool is only used for sudo/visudo, which Windows doesn't have.
 func findTool(string) (string, bool) { return "", false }
 
