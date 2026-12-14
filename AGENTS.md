@@ -259,6 +259,7 @@ Each phase ends with something that runs. **Done means:** a stranger can open a 
 - **Every Swarm config needs a content-named `name:`** (`${X:-v1}`, the hash exported by autoupdate and DEPLOYMENT.md): an unnamed one can't change, and editing its file makes every `docker stack deploy` fail.
 - **Swarm's virtual IP keeps routing to a replica that's stopping for a moment:** without `lb_try_duration` Caddy answers those requests 502 during every rolling update.
 - **Autoconfig must only undo what it made:** it records status pages and database logins in `.autoconfig-made`, and never takes over a login that existed before (a MySQL `sentinel` user once had its password reset).
+- **Run shellcheck the way CI does** (`shellcheck -s sh …`, `.github/workflows/ci.yml`): without `-s sh` some POSIX-only findings (SC2015) don't show locally and the installer job fails.
 - **Cloudflare answers Python's urllib with 403** in front of the hosted instance; use curl, a browser or an API token from a normal client.
 
 ## Lessons from the production fleet
