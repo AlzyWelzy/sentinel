@@ -9,6 +9,10 @@ Agent 0.13.2.
 
 ### Fixed
 
+- **IPDR refuses a role without access before reading the request:** a
+  read-only member gets 403 rather than a 422 listing the fields.
+- **nginx installed but not running** is set up once it runs (autoconfig
+  used to count it as tried during the install and never look again).
 - **A sign-in cookie planted from a sibling subdomain can't hand over a
   Google or GitHub sign-in:** the callback parks the signed-in user under a
   fresh secret it makes (`pg_oauth_done`), not the long-lived browser
@@ -91,6 +95,48 @@ Agent 0.13.2.
 - **Installing again on Windows without `-NoAutoconfig` turns autoconfig
   back on,** as `install.sh` does; it stayed off after an earlier
   `-NoAutoconfig`. The Windows installer check now covers a reinstall.
+- **Trial: a second folder no longer breaks the first.** The trial's
+  Compose project name is fixed, so `quickstart.sh` started from another
+  folder (or `curl | sh` from another directory) took over the running
+  trial's containers with new passwords and stopped at a failed migration.
+  It now refuses, naming the folder whose trial runs, and also when an
+  earlier trial's data is still in Docker after `--down`.
+- **Trial: never writes into a folder with other files.** `--dir` pointing
+  at a folder with files of its own (a `postgres/` folder was replaced) is
+  refused unless it's the trial's own.
+- **Trial: a port already in use is caught before pulling,** and the old
+  port is kept, instead of Docker failing halfway with the trial stopped.
+- **Trial: option values checked.** `--port` takes 1 to 65535, `--opt=`
+  with nothing after it is an error, a bare IPv6 `--host` goes in brackets
+  in the URLs, and `--host` with a port says to use `--port`.
+- **Trial: a first start on a disk with less than 5 GB free for Docker
+  stops** before pulling (where Docker's folder is on the machine), and a
+  later run warns.
+- **Trial: the closing "Update" line** says how to move on from a release
+  picked with `--version`, which re-running alone keeps.
+- **Container logs are capped** (json-file, 5 × 10 MB) for every service of
+  the production stack, the trial and the dev stack. They grew until the
+  disk filled, and the stores are never recreated to clear them.
+- **autoupdate.sh: a failed deploy rolls back.** prod.env was left on the
+  new version with the old one running, and later runs saw nothing to do.
+- **autoupdate.sh: Swarm's own rollback counts as not settled.** A service
+  that Swarm rolled back looked healthy and the update was logged as live;
+  every running Sentinel task must now run the new version.
+- **autoupdate.sh: a failed pre-update dump stays put** with the current
+  stack files, instead of leaving an empty dump and the new release's files.
+- **autoupdate.sh: a release that failed isn't retried every run**
+  (`autoupdate.failed`; delete it to retry), which took a database dump
+  each time; the five newest pre-update dumps are kept.
+- **autoupdate.sh: rollback restores `clickhouse/` and `stack.direct.yml`**
+  too, and settings required by `stack.override.yml` are checked like
+  `stack.yml`'s.
+- **DEPLOYMENT.md:** the first deploy waits for Postgres before migrating
+  (the migration failed on a fresh server), uses `REGISTRY`, and says how
+  to set `SENTINEL_VERSION` and `AGENT_VERSION` (the example was 0.10.2);
+  the node-to-node check in "More nodes" has runnable commands, and
+  autoupdate and backups must run on the `sentinel.db` node. The env file
+  is `prod.env` everywhere (the example and stack.yml said
+  `production.env`).
 
 ## 0.15.0, 2026-12-14
 

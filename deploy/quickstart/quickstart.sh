@@ -42,19 +42,23 @@ die() {
 	exit 1
 }
 need_arg() { if [ "$#" -lt 2 ] || [ -z "$2" ]; then die "$1 needs a value"; fi; }
+val() { # --opt=VALUE: sets $v, refusing an empty value
+	v=${1#*=}
+	[ -n "$v" ] || die "${1%%=*} needs a value"
+}
 
 while [ "$#" -gt 0 ]; do
 	case $1 in
 	--dir) need_arg "$@"; dir=$2; shift ;;
-	--dir=*) dir=${1#*=} ;;
+	--dir=*) val "$1"; dir=$v ;;
 	--version) need_arg "$@"; version=$2; shift ;;
-	--version=*) version=${1#*=} ;;
+	--version=*) val "$1"; version=$v ;;
 	--host) need_arg "$@"; host=$2; shift ;;
-	--host=*) host=${1#*=} ;;
+	--host=*) val "$1"; host=$v ;;
 	--port) need_arg "$@"; port=$2; shift ;;
-	--port=*) port=${1#*=} ;;
+	--port=*) val "$1"; port=$v ;;
 	--admin-email) need_arg "$@"; admin=$2; shift ;;
-	--admin-email=*) admin=${1#*=} ;;
+	--admin-email=*) val "$1"; admin=$v ;;
 	--down) action=down ;;
 	--purge) action=purge ;;
 	-h | --help)
@@ -70,10 +74,20 @@ while [ "$#" -gt 0 ]; do
 	shift
 done
 
-case $port in '' | *[!0-9]*) [ -z "$port" ] || die "--port takes a number" ;; esac
+case $port in
+'') ;;
+*[!0-9]* | 0*) die "--port takes a number from 1 to 65535" ;;
+*) [ "${#port}" -le 5 ] && [ "$port" -le 65535 ] || die "--port takes a number from 1 to 65535" ;;
+esac
 case $version in '' | latest | [0-9]*.[0-9]*.[0-9]*) ;; *) die "--version takes latest or X.Y.Z" ;; esac
 case $admin in '' | *@*.*) ;; *) die "--admin-email takes an email address" ;; esac
-case $admin$host in *[!A-Za-z0-9@._:/+-]*) die "unexpected characters in --host or --admin-email" ;; esac
+case $admin$host in *[!][A-Za-z0-9@._:/+-]*) die "unexpected characters in --host or --admin-email" ;; esac
+# A bare IPv6 address goes in brackets in a URL; a port goes in --port.
+case $host in
+*://* | \[*\]) ;;
+*:*:*) host="[$host]" ;;
+*:*) die "--host takes a name or address without a port; give the port with --port" ;;
+esac
 
 # The script's own folder, when it runs from a file (a checkout, or the copy
 # it leaves in the trial's folder) rather than from a pipe.
@@ -93,6 +107,38 @@ docker info >/dev/null 2>&1 || die "Docker isn't running, or this user can't rea
 docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is needed (the 'docker compose' plugin)"
 
 compose() { (cd "$dir" && docker compose "$@"); }
+
+if [ "$action" = up ]; then
+	# One trial per machine: the Compose project name is fixed, so a second
+	# folder would take over the first one's containers and volumes, whose
+	# database then refuses the second folder's passwords.
+	here_p=$(cd "$dir" 2>/dev/null && pwd -P || true)
+	owner=$(docker ps -a --filter "label=com.docker.compose.project=$PROJECT" \
+		--format '{{.Label "com.docker.compose.project.working_dir"}}' | sort -u | head -n 1)
+	if [ -n "$owner" ] && [ "$(cd "$owner" 2>/dev/null && pwd -P || true)" != "$here_p" ]; then
+		die "a trial already runs from $owner: run that one (sh $owner/quickstart.sh), or remove it first with --purge"
+	fi
+	vols=$(docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT")
+	if [ -z "$owner" ] && [ -n "$vols" ] && ! grep -q '^SENTINEL_TRIAL=1' "$dir/.env" 2>/dev/null; then
+		die "Docker still holds an earlier trial's data (stopped with --down, or its folder removed): start it from its folder, or remove it first with --purge"
+	fi
+	# The images take a few GB, and a disk that fills while pulling can stop
+	# Docker answering. Only where Docker's folder is on this machine (not in
+	# Docker Desktop's VM).
+	root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)
+	if [ -n "$root" ] && [ -d "$root" ]; then
+		free_kb=$(df -Pk "$root" 2>/dev/null | awk 'NR == 2 { print $4 }')
+		case $free_kb in '' | *[!0-9]*) ;; *)
+			if [ "$free_kb" -lt 5000000 ]; then
+				low="less than 5 GB free for Docker at $root; the images need a few GB (docker system prune frees unused ones)"
+				# A first start stops; a trial already there just hears about it.
+				[ -n "$vols" ] || die "$low"
+				printf 'quickstart: warning: %s\n' "$low" >&2
+			fi
+			;;
+		esac
+	fi
+fi
 
 if [ "$action" != up ]; then
 	# Only a folder this script set up (its .env says so) is touched.
@@ -129,8 +175,10 @@ fi
 # ── Files ────────────────────────────────────────────────────────────────────
 mkdir -p "$dir"
 dir=$(cd "$dir" && pwd)
-if [ -f "$dir/compose.yml" ] && ! grep -q '^SENTINEL_TRIAL=1' "$dir/.env" 2>/dev/null; then
-	die "$dir already has a compose.yml of something else; pick another --dir"
+# The trial writes .env, compose.yml and replaces postgres/, tempo/ and
+# clickhouse/: only in a new or empty folder, or its own.
+if [ -n "$(ls -A "$dir")" ] && ! grep -q '^SENTINEL_TRIAL=1' "$dir/.env" 2>/dev/null; then
+	die "$dir already has files of something else; pick a new or empty --dir"
 fi
 
 fetch() { # URL FILE
@@ -200,6 +248,20 @@ done
 REGISTRY=$(getenv REGISTRY)
 version=$(getenv SENTINEL_VERSION)
 
+# A port something else holds would stop the start halfway, after the pull:
+# check first (unless the trial's own Caddy has it), and keep the old port.
+want=${port:-$(getenv SENTINEL_PORT)}
+want=${want:-80}
+held=$(docker ps --filter "label=com.docker.compose.project=$PROJECT" \
+	--filter label=com.docker.compose.service=caddy --format '{{.Ports}}')
+case $held in *":$want->"*) ;; *)
+	if command -v curl >/dev/null 2>&1; then
+		rc=0
+		curl -s -o /dev/null --max-time 3 "http://127.0.0.1:$want/" || rc=$?
+		[ "$rc" = 7 ] || die "port $want is taken by something else on this machine; pick another with --port"
+	fi
+	;;
+esac
 [ -n "$port" ] && setenv SENTINEL_PORT "$port"
 [ -n "$(getenv SENTINEL_PORT)" ] || setenv SENTINEL_PORT 80
 port=$(getenv SENTINEL_PORT)
@@ -298,10 +360,14 @@ if [ "$(getenv SENTINEL_BIND)" = 127.0.0.1 ]; then
 	say "  Only this machine can open it. For agents on other machines, run again"
 	say "  with --host and this machine's address or name."
 fi
+say ""
+say "  Stop:    sh $dir/quickstart.sh --down     (keeps the data)"
+if [ "$version" = latest ]; then
+	say "  Update:  sh $dir/quickstart.sh            (pulls newer images)"
+else
+	say "  Update:  sh $dir/quickstart.sh --version latest   (this stays on $version)"
+fi
 cat <<EOF
-
-  Stop:    sh $dir/quickstart.sh --down     (keeps the data)
-  Update:  sh $dir/quickstart.sh            (pulls newer images)
   Remove:  sh $dir/quickstart.sh --purge    (containers, volumes and files)
 
 This is a trial: plain HTTP, no backups. DEPLOYMENT.md sets up the real thing.

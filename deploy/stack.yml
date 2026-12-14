@@ -1,8 +1,9 @@
 # Production stack (Docker Swarm). Every value comes from the environment;
-# copy deploy/production.env.example to production.env, fill it in, then:
+# copy production.env.example to prod.env, fill it in, then deploy as in
+# DEPLOYMENT.md section 5, in short:
 #
-#   set -a; . deploy/production.env; set +a
-#   docker stack deploy -c deploy/stack.yml --with-registry-auth sentinel
+#   set -a; . ./prod.env; set +a
+#   docker stack deploy -c stack.yml --with-registry-auth sentinel
 #
 # Never deploy it under the same name as a compose project on the same host
 # (the dev compose is "beyond-dev"): volumes are named <name>_<volume>,
@@ -52,8 +53,16 @@ x-deploy-pair: &pair
     preferences: [{ spread: node.id }]
   replicas: 2
 
+# Container logs (json-file) are capped per container: 5 files of 10 MB.
+# Without this they grow until the disk fills, and the long-lived stores are
+# never recreated to clear them.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
 services:
   caddy:
+    logging: *logging
     image: caddy:2.8.4-alpine
     environment:
       APP_HOST: ${APP_HOST:?}
@@ -74,6 +83,7 @@ services:
   # The way in: an outbound connection to Cloudflare, nothing listening.
   # The tunnel's routes (hostnames to http://caddy:80) live in Cloudflare.
   cloudflared:
+    logging: *logging
     image: cloudflare/cloudflared:2025.11.1
     command: ["tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:2000", "run"]
     environment:
@@ -83,6 +93,7 @@ services:
 
   # IPDR evidence (firewall sessions, flows, syslog, MAC tables).
   clickhouse:
+    logging: *logging
     image: clickhouse/clickhouse-server:25.8.11.66
     environment:
       CLICKHOUSE_USER: sentinel
@@ -105,6 +116,7 @@ services:
         constraints: [node.labels.sentinel.db == true]
 
   api:
+    logging: *logging
     image: ${REGISTRY:-ghcr.io/alzywelzy}/sentinel-api:${SENTINEL_VERSION:?}
     environment:
       ENVIRONMENT: production
@@ -156,6 +168,7 @@ services:
     deploy: *pair
 
   ingest:
+    logging: *logging
     image: ${REGISTRY:-ghcr.io/alzywelzy}/sentinel-ingest:${SENTINEL_VERSION:?}
     environment:
       DATABASE_URL: *service_db_go
@@ -174,6 +187,7 @@ services:
     deploy: *pair
 
   alerter:
+    logging: *logging
     image: ${REGISTRY:-ghcr.io/alzywelzy}/sentinel-alerter:${SENTINEL_VERSION:?}
     environment:
       DATABASE_URL: *service_db_go
@@ -203,6 +217,7 @@ services:
   # Monthly reports, hourly metric rollups, cleanup and agent rollouts
   # (python -m app.jobs). Extra replicas stand by on an advisory lock.
   jobs:
+    logging: *logging
     image: ${REGISTRY:-ghcr.io/alzywelzy}/sentinel-api:${SENTINEL_VERSION:?}
     command: ["python", "-m", "app.jobs"]
     environment:
@@ -229,6 +244,7 @@ services:
   # The web app (Next.js). Server-side code reaches the API on the private
   # network; browsers reach it at https://APP_HOST/api.
   web:
+    logging: *logging
     image: ${REGISTRY:-ghcr.io/alzywelzy}/sentinel-web:${SENTINEL_VERSION:?}
     environment:
       API_INTERNAL_URL: http://api:8000
@@ -242,6 +258,7 @@ services:
     deploy: *pair
 
   postgres:
+    logging: *logging
     image: postgres:18.6-alpine
     environment:
       POSTGRES_DB: sentinel
@@ -261,6 +278,7 @@ services:
         constraints: [node.labels.sentinel.db == true]
 
   redis:
+    logging: *logging
     image: redis:8.10.3-alpine
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
@@ -273,6 +291,7 @@ services:
   # Nightly pg_dump of Sentinel's database, kept BACKUP_KEEP_DAYS (see
   # postgres/backup.sh for restoring).
   backup:
+    logging: *logging
     image: postgres:18.6-alpine
     entrypoint: ["sh", "/backup.sh"]
     environment:
@@ -292,6 +311,7 @@ services:
         constraints: [node.labels.sentinel.db == true]
 
   victoriametrics:
+    logging: *logging
     image: victoriametrics/victoria-metrics:v1.155.0
     command:
       - -storageDataPath=/storage
@@ -308,6 +328,7 @@ services:
 
   # Hourly rollups, kept for years (written by jobs).
   victoriametrics-long:
+    logging: *logging
     image: victoriametrics/victoria-metrics:v1.155.0
     command:
       - -storageDataPath=/storage
@@ -323,6 +344,7 @@ services:
 
   # Log search: each account is its own VictoriaLogs AccountID.
   victorialogs:
+    logging: *logging
     image: victoriametrics/victoria-logs:v1.53.0
     command:
       - -storageDataPath=/vlogs
@@ -337,6 +359,7 @@ services:
 
   # APM traces: one Tempo tenant per account (multitenancy_enabled).
   tempo:
+    logging: *logging
     image: grafana/tempo:3.1.1
     user: "0"
     command: ["-config.file=/etc/tempo/tempo.yml"]

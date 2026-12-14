@@ -29,9 +29,13 @@ your own) it listens on every interface and agents elsewhere can report.
 `--admin-email` makes that address superadmin once it signs up, and
 `--version` picks a release instead of `latest`.
 
-Running it again keeps `.env` and the data, pulls newer images and applies
-any new options. `sh sentinel/quickstart.sh --down` stops it, `--purge`
-removes its containers, volumes, network and files.
+Running it again keeps `.env` and the data, pulls newer images (a release
+picked with `--version` stays until you give another, or `--version latest`)
+and applies any new options. `sh sentinel/quickstart.sh --down` stops it,
+`--purge` removes its containers, volumes, network and files. There's one
+trial per machine: it won't start a second folder while another one's
+containers or data are there (run that folder's `quickstart.sh`, or
+`--purge` it first), nor write into a folder with other files in it.
 
 It's for trying Sentinel, not for production: plain HTTP, no backups, no
 real email, and `ENVIRONMENT=development` (production mode insists on
@@ -47,10 +51,15 @@ HTTPS). For anything you rely on, follow the steps below.
 - Install Docker Engine, then:
 
 ```sh
-# the server's private address, so more nodes can join later (section 11)
+# the server's private address, so more nodes can join later (section 11;
+# its public one if it has no private network)
 docker swarm init --advertise-addr <private IP>
 docker node update --label-add sentinel.db=true "$(docker node ls -q)"
 ```
+
+Every service in the stack caps its container logs (5 files of 10 MB);
+anything else you run on the server keeps Docker's default, which never
+rotates, unless `/etc/docker/daemon.json` sets `log-opts`.
 
 ## 2. The way in
 
@@ -145,7 +154,17 @@ cd /srv/sentinel
 cp production.env.example prod.env && chmod 600 prod.env
 ```
 
-Fill in `prod.env`. Generate every secret with `openssl rand -hex 32`:
+Fill in `prod.env`. `SENTINEL_VERSION` is the release to run (the
+example's may be older than the newest), and `AGENT_VERSION` the agent that
+release carries (agents download it from the api image):
+
+```sh
+docker pull ghcr.io/alzywelzy/sentinel-api:<version>
+docker image inspect ghcr.io/alzywelzy/sentinel-api:<version> \
+  --format '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^AGENT_VERSION=//p'
+```
+
+Generate every secret with `openssl rand -hex 32`:
 `AUTH_SECRET`, `CREDENTIALS_KEY`, `POSTGRES_PASSWORD`, `SENTINEL_APP_PASSWORD`,
 `SENTINEL_SERVICE_PASSWORD`, `WEBHOOK_SIGNING_SECRET`, `ACK_SIGNING_SECRET`,
 `CLICKHOUSE_PASSWORD`.
@@ -205,14 +224,17 @@ export CLICKHOUSE_CONFIG=$(sha256sum clickhouse/small.xml | cut -c1-8)
 docker stack deploy -c stack.yml $([ -f stack.override.yml ] && echo -c stack.override.yml) \
   --with-registry-auth sentinel
 
-# Migrations, before relying on a new release's code:
+# Migrations, before relying on a new release's code. The first time, wait
+# for Postgres to start (the api and jobs restart until the schema exists):
+until docker exec "$(docker ps -qf name=sentinel_postgres | head -n 1)" \
+  pg_isready -h 127.0.0.1 -U sentinel -q 2>/dev/null; do sleep 2; done
 docker run --rm --network sentinel_backend \
   -e DATABASE_OWNER_URL="postgresql+asyncpg://sentinel:${POSTGRES_PASSWORD}@postgres:5432/sentinel" \
-  ghcr.io/alzywelzy/sentinel-api:${SENTINEL_VERSION} alembic upgrade head
+  ${REGISTRY:-ghcr.io/alzywelzy}/sentinel-api:${SENTINEL_VERSION} alembic upgrade head
 ```
 
 Check: `docker stack services sentinel` shows every service at its replica
-count, and `https://<APP_HOST>/login` loads. Sign up with the
+count (the first pull takes a few minutes), and `https://<APP_HOST>/login` loads. Sign up with the
 address in `SUPERADMIN_EMAILS`; the admin panel appears in the sidebar.
 
 Never deploy the stack under the name of a compose project on the same
@@ -234,8 +256,10 @@ A release that needs a new setting waits, before migrating, until it's in
 `prod.env`; `autoupdate.log` names it. **Upgrading to 0.10.0** needs
 `CREDENTIALS_KEY` (`openssl rand -hex 32`, kept with your backups).
 
-`touch autoupdate.pause` skips runs; `autoupdate.log` says what happened. To
-roll back by hand: set `SENTINEL_VERSION` back in `prod.env` and deploy
+`touch autoupdate.pause` skips runs; `autoupdate.log` says what happened.
+A release that fails to migrate, deploy or settle is rolled back and written
+to `autoupdate.failed`, and isn't tried again until a newer one comes out
+(delete the file to retry it). To roll back by hand: set `SENTINEL_VERSION` back in `prod.env` and deploy
 again (migrations are additive, so the old version runs on the new schema).
 
 ## 7. Backups and restores
@@ -351,17 +375,24 @@ be up.
 3. On the first node, `docker swarm join-token worker`; run the printed
    `docker swarm join …` on the new one.
 4. Check the nodes reach each other: a throwaway service on the new node
-   (`docker service create --name nettest --constraint
-   node.hostname==<new node> --network sentinel_backend traefik/whoami`)
-   should answer `wget -qO- http://nettest/` from a container on the
-   first node attached to the same network; remove it afterwards.
+   should answer a container on the first node over the overlay network.
+   On the first node:
+
+   ```sh
+   docker service create --name nettest --constraint node.hostname==<new node> \
+     --network sentinel_backend traefik/whoami
+   docker run --rm --network sentinel_backend busybox wget -qO- http://nettest/
+   docker service rm nettest
+   ```
 5. The services with two replicas (web, api, ingest, alerter, Caddy behind
    a tunnel, cloudflared) spread over both nodes as their tasks are
    replaced, one at a time; `docker service update --force
    sentinel_<name>` spreads one right away.
 
 The new node needs no files from `/srv/sentinel`: autoupdate and the
-backups run on the first node only. Serving directly (no tunnel), DNS
+backups run on the first node only, which must be the `sentinel.db` node
+(they reach Postgres and ClickHouse with `docker exec`, and the
+VictoriaMetrics volumes directly). Serving directly (no tunnel), DNS
 points at the first node and Caddy stays there.
 
 ## Scheduled jobs on the server
