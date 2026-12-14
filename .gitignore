@@ -22,3 +22,6 @@ e2e/shots/
 .wrangler/
 netmon/testdata/anonymise.words
 .DS_Store
+
+# The one-command trial, if run from the repo root (deploy/quickstart)
+/sentinel/

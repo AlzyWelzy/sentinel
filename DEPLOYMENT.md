@@ -7,6 +7,36 @@ free software; you need a server, a domain and an SMTP account. The same stack s
 to more nodes later (section 11: the stateless services spread out; the stores stay
 on the node labelled `sentinel.db`).
 
+## Try it
+
+To look around before deploying, one command runs everything on one
+machine with Docker and Compose v2, from the published images:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/AlzyWelzy/sentinel/main/deploy/quickstart/quickstart.sh | sh
+# options go after sh -s --, for example:
+curl -fsSL https://raw.githubusercontent.com/AlzyWelzy/sentinel/main/deploy/quickstart/quickstart.sh | sh -s -- --host 192.0.2.10 --admin-email you@example.com
+```
+
+It writes `./sentinel` (`--dir`): `compose.yml`, a Caddyfile, and `.env`
+with freshly generated secrets, then starts the stack as the Compose project
+`sentinel-trial` and waits for `/api/healthz`. One Caddy on port 80
+(`--port`) serves the app, `/api`, ingest (`/v1`, `/push`), installers and
+agent binaries, and Mailpit at `/mailpit`, where every email lands (the user
+and password are printed at the end). Without `--host` only that machine can
+open it; with `--host` (an address or name, or a full URL behind a proxy of
+your own) it listens on every interface and agents elsewhere can report.
+`--admin-email` makes that address superadmin once it signs up, and
+`--version` picks a release instead of `latest`.
+
+Running it again keeps `.env` and the data, pulls newer images and applies
+any new options. `sh sentinel/quickstart.sh --down` stops it, `--purge`
+removes its containers, volumes, network and files.
+
+It's for trying Sentinel, not for production: plain HTTP, no backups, no
+real email, and `ENVIRONMENT=development` (production mode insists on
+HTTPS). For anything you rely on, follow the steps below.
+
 ## 1. Server
 
 - Ubuntu 24.04 LTS or Debian 13, 4 vCPU / 8 GB RAM / 80 GB SSD is enough

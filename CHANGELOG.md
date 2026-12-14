@@ -3,6 +3,19 @@
 Sentinel's releases. Agent versions are separate (`agent/VERSION`) and noted
 where they change.
 
+## Unreleased
+
+### Added
+
+- **Try Sentinel with one command:** `deploy/quickstart/quickstart.sh`
+  (`curl -fsSL …/deploy/quickstart/quickstart.sh | sh`) runs the published
+  images with plain `docker compose` on one machine: secrets generated into
+  `.env`, migrations, one Caddy port for the app, API, ingest and downloads,
+  and Mailpit at `/mailpit` for the emails. `--host` lets agents on other
+  machines report, `--admin-email` makes a superadmin, `--down` and `--purge`
+  stop or remove it. For trying, not production (HTTP, no backups). A CI job
+  runs it against the `latest` images.
+
 ## 0.14.1, 2026-12-13
 
 - Migration 0044 drops the billing table (`billing_events`) and the tenant
