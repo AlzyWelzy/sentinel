@@ -146,6 +146,11 @@ uninstall() {
     for d in /etc/sudoers.d /usr/local/etc/sudoers.d /usr/pkg/etc/sudoers.d; do
         rm -f "$d/sentinel" "$d/sentinel-hardware"
     done
+    # What autoconfig set up outside the agent (status pages, database
+    # logins it created). Kept with --keep-config: a reinstall reuses them.
+    if [ "$KEEP_CONFIG" != 1 ] && [ -x "$BIN" ]; then
+        "$BIN" autoconfig --undo --config-dir "$CONFIG_DIR" --user "$SERVICE_USER" || true
+    fi
     rm -f "$BIN" "$BIN.old" "$BIN.new"
     rm -rf "$STATE_DIR" /var/cache/sentinel
     [ "$KEEP_CONFIG" = 1 ] || rm -rf "$CONFIG_DIR"

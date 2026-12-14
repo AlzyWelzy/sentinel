@@ -116,6 +116,14 @@ export default async function Help() {
           installer sets up the ones it detects. Test them with <code>sentinel-agent plugins</code>.
         </li>
         <li>
+          MySQL and MariaDB: the installer makes a <code>sentinel</code> user that can only read
+          server status. If you already have a user by that name, it&apos;s left alone: write{" "}
+          <code>/etc/sentinel/plugins.d/mysql.conf</code> yourself with <code>type = mysql</code>{" "}
+          and <code>dsn = user:password@unix(/run/mysqld/mysqld.sock)/</code> for a user with the{" "}
+          <code>PROCESS</code> privilege. Uninstalling removes only the logins and status pages the
+          installer made.
+        </li>
+        <li>
           Nginx needs a status page. If your config has none and includes no <code>conf.d</code>{" "}
           directory, add this inside a <code>server</code> block, reload nginx and run{" "}
           <code>sudo sentinel-agent autoconfig</code>:

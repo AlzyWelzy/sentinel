@@ -170,3 +170,45 @@ func TestNginxRunningNeedsALiveMaster(t *testing.T) {
 		t.Fatal("an unreadable pid must not count")
 	}
 }
+
+func TestUndoRemovesOnlyFilesAutoconfigStillOwns(t *testing.T) {
+	dir := t.TempDir()
+	mine := filepath.Join(dir, "nginx", "sentinel-status.conf")
+	theirs := filepath.Join(dir, "httpd", "sentinel-status.conf")
+	recorded := filepath.Join(dir, "other", "sentinel-status.conf")
+	for _, p := range []string{mine, theirs, recorded} {
+		os.MkdirAll(filepath.Dir(p), 0o755)
+	}
+	os.WriteFile(mine, []byte(autoconfigNote+"\nserver {}\n"), 0o644)
+	// Edited by a person, who deleted the note as it asks: theirs now.
+	os.WriteFile(theirs, []byte("<Location /server-status>\n</Location>\n"), 0o644)
+	os.WriteFile(recorded, []byte(autoconfigNote+"\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, autoconfigMade), []byte("file "+recorded+"\n"), 0o600)
+
+	old := statusPageFiles
+	t.Cleanup(func() { statusPageFiles = old })
+	statusPageFiles = []string{mine, theirs}
+
+	undoAutoconfig(dir)
+	if exists(mine) || exists(recorded) {
+		t.Fatal("files autoconfig wrote should be gone")
+	}
+	if !exists(theirs) {
+		t.Fatal("a file a person took over must stay")
+	}
+	if exists(filepath.Join(dir, autoconfigMade)) {
+		t.Fatal("the record should go with what it listed")
+	}
+}
+
+func TestRecordMadeAppends(t *testing.T) {
+	dir := t.TempDir()
+	made = []string{"file /a"}
+	recordMade(dir)
+	made = []string{"postgres-role sentinel"}
+	recordMade(dir)
+	b, _ := os.ReadFile(filepath.Join(dir, autoconfigMade))
+	if string(b) != "file /a\npostgres-role sentinel\n" || made != nil {
+		t.Fatalf("record = %q, made = %v", b, made)
+	}
+}

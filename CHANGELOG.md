@@ -9,6 +9,15 @@ Agent 0.13.2.
 
 ### Fixed
 
+- **Uninstalling takes back what autoconfig set up:** the status pages it
+  wrote for nginx or Apache, Apache's status module if it turned it on, and
+  the PostgreSQL role and MySQL user it created (never ones that existed
+  before; PostgreSQL also keeps a role that has since come to own
+  something). Autoconfig records these in `/etc/sentinel/.autoconfig-made`;
+  `sentinel-agent autoconfig --undo` runs from `install.sh --uninstall`
+  (not with `--keep-config`).
+- **A MySQL user named `sentinel` that someone already had is left alone:**
+  autoconfig used to set a new password on it, breaking whatever used it.
 - **IPDR refuses a role without access before reading the request:** a
   read-only member gets 403 rather than a 422 listing the fields.
 - **nginx installed but not running** is set up once it runs (autoconfig

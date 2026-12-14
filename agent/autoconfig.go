@@ -42,6 +42,7 @@ func cmdAutoconfig(args []string) error {
 	noLogs := fs.Bool("no-logs", false, "don't ship any logs")
 	off := fs.Bool("off", false, "never autoconfigure this server (updates included)")
 	ifDue := fs.Bool("if-due", false, "only if this revision hasn't run and the server isn't opted out (used by update)")
+	undo := fs.Bool("undo", false, "remove what autoconfig set up outside the agent (status pages, database logins); used by uninstall")
 	fs.Parse(args)
 	if *ifDue {
 		maybeAutoconfigure()
@@ -49,6 +50,10 @@ func cmdAutoconfig(args []string) error {
 	}
 	if os.Geteuid() != 0 {
 		return errors.New("run as root: sudo sentinel-agent autoconfig")
+	}
+	if *undo {
+		undoAutoconfig(*configDir)
+		return nil
 	}
 	marker := filepath.Join(*configDir, autoconfigMarker)
 	if *off {
@@ -308,6 +313,7 @@ func nginxStatus() string {
 	if os.WriteFile(conf, []byte(body), 0o644) != nil {
 		return ""
 	}
+	made = append(made, "file "+conf)
 	if exec.Command(nginx, "-t").Run() != nil || exec.Command(nginx, "-s", "reload").Run() != nil {
 		os.Remove(conf)
 		return ""
@@ -440,9 +446,13 @@ GRANT pg_monitor TO "%[1]s";
 	// options differ between Linux and the BSDs, and that user may have no
 	// shell. -w: where the server wants a password, fail rather than ask.
 	env := []string{"PATH=/usr/local/bin:/usr/pkg/bin:/usr/bin:/bin", "HOME=/", "PGHOST=" + dir, "PGPORT=" + port}
+	had, _ := runAs(owner, env, "", psql, "-X", "-qtA", "-w", "-d", "postgres", "-c", fmt.Sprintf("SELECT 1 FROM pg_roles WHERE rolname = '%s'", svcUser))
 	if out, err := runAs(owner, env, sql, psql, "-X", "-q", "-w", "-v", "ON_ERROR_STOP=1", "-d", "postgres"); err != nil {
 		fmt.Printf("autoconfig: postgres found but the role couldn't be created: %s\n", firstLine(out, err))
 		return ""
+	}
+	if strings.TrimSpace(string(had)) != "1" {
+		made = append(made, "postgres-role "+svcUser) // ours to drop on uninstall
 	}
 	// The plugin logs in as the agent's user: check that pg_hba.conf lets it.
 	if svc, err := user.Lookup(svcUser); err == nil {
@@ -499,27 +509,24 @@ func setupMySQL(svcUser string) string {
 ALTER USER 'sentinel'@'localhost' IDENTIFIED BY '%[1]s';
 GRANT PROCESS, REPLICATION CLIENT ON *.* TO 'sentinel'@'localhost';
 `, pw)
-	// root over the socket, else Debian's maintenance login.
-	logins := [][]string{{"-u", "root", "--protocol=socket", "-S", sock}}
-	if exists("/etc/mysql/debian.cnf") {
-		logins = append(logins, []string{"--defaults-file=/etc/mysql/debian.cnf"})
-	}
-	var last []byte
-	ok = false
-	for _, args := range logins {
-		cmd := exec.Command(client, args...)
-		cmd.Stdin = strings.NewReader(sql)
-		out, err := cmd.CombinedOutput()
-		if err == nil {
-			ok = true
-			break
-		}
-		last = out
-	}
-	if !ok {
+	logins := mysqlLogins(sock)
+	login, had, last := mysqlLogin(client, logins)
+	if login == nil {
 		fmt.Printf("autoconfig: MySQL found but neither root nor debian.cnf could log in: %s\n", strings.TrimSpace(string(last)))
 		return ""
 	}
+	if had {
+		// Someone's own user: setting our password would break what uses it.
+		fmt.Println("autoconfig: MySQL found, but a user 'sentinel'@'localhost' exists already and isn't the agent's: left alone (see the guide to point the plugin at a user)")
+		return ""
+	}
+	cmd := exec.Command(client, login...)
+	cmd.Stdin = strings.NewReader(sql)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		fmt.Printf("autoconfig: MySQL found but the user couldn't be created: %s\n", firstLine(out, err))
+		return ""
+	}
+	made = append(made, "mysql-user sentinel@localhost") // ours to drop on uninstall
 	return fmt.Sprintf("sentinel:%s@unix(%s)/", pw, sock)
 }
 
@@ -652,6 +659,7 @@ func apacheStatus() bool {
 		if !ok || exec.Command(a2en, "-q", "status").Run() != nil {
 			return false
 		}
+		made = append(made, "apache-mod status")
 		undo = func() {
 			if a2dis, ok := findTool("a2dismod"); ok {
 				exec.Command(a2dis, "-q", "status").Run()
@@ -666,6 +674,7 @@ func apacheStatus() bool {
 		if os.WriteFile(conf, []byte(body), 0o644) != nil {
 			return false
 		}
+		made = append(made, "file "+conf)
 		undo = func() { os.Remove(conf) }
 	default:
 		return false
@@ -899,6 +908,7 @@ func detectServices(dir, svcUser string, note func(bool, string)) map[string]boo
 			try("mysql", "dsn = "+dsn+"\n", 0o640, svcUser, true)
 		}
 	}
+	recordMade(dir)
 	var list []string
 	for t := range tried {
 		list = append(list, t)
