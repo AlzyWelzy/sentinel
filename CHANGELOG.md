@@ -32,6 +32,24 @@ where they change.
   `users.password_hash` be empty, and adds the `sign_in_added` account
   email kind.
 
+### Changed
+
+- **Go dependencies are up to date** (Go 1.26.10, chromedp 0.24.8, cdproto
+  0.161.5, pgx 5.13, go-redis 9.24, gopsutil 4.26.11, gRPC 1.85 and the
+  others Dependabot proposed).
+- **Real-browser checks work with the new chromedp (agent 0.13.1).** The
+  check behaves as before: the same Chromium flags and proxy guard, the
+  retry without the sandbox, the same metrics, steps and screenshot, and
+  remote browsers through `browser_ws`. Chromium now talks to the agent over
+  a pipe, so the agent no longer opens a local debugging port for it.
+- **Web dependencies are up to date** (Next.js 16.5, ESLint 10, React Query
+  5.108); TypeScript stays on 5 until the typed-client generator accepts 7.
+- **Deployment grows to more nodes:** ClickHouse stays on the data node with
+  the other stores, two-replica services (web, API, ingest, alerter, Caddy
+  behind a tunnel, cloudflared) restart one task at a time and spread over
+  the nodes, and DEPLOYMENT.md has "More nodes" (including moving a swarm
+  set up on 127.0.0.1 to its private address).
+
 ## 0.14.1, 2026-12-13
 
 - Migration 0044 drops the billing table (`billing_events`) and the tenant

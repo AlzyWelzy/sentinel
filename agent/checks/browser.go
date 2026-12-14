@@ -16,11 +16,13 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/remote"
 
 	"github.com/AlzyWelzy/sentinel/proto"
 )
@@ -148,7 +150,7 @@ func (s *pageStats) listen(ev any) {
 			s.firstConsole = msg
 		}
 	case *runtime.EventConsoleAPICalled:
-		if e.Type == runtime.APITypeError {
+		if e.Type == runtime.ConsoleAPICalledTypeError {
 			s.consoleErrors++
 			if s.firstConsole == "" && len(e.Args) > 0 {
 				s.firstConsole = strings.Trim(string(e.Args[0].Value), `"`)
@@ -168,7 +170,7 @@ func startBrowser(ctx context.Context, p map[string]string, proxy string, stats 
 	var alloc context.Context
 	var cancelAlloc context.CancelFunc
 	if ws := p["browser_ws"]; ws != "" {
-		alloc, cancelAlloc = chromedp.NewRemoteAllocator(ctx, ws)
+		alloc, cancelAlloc = remote.NewAllocator(ctx, ws)
 	} else {
 		bin := findChromium()
 		if bin == "" {
@@ -178,7 +180,8 @@ func startBrowser(ctx context.Context, p map[string]string, proxy string, stats 
 		opts = append(opts,
 			chromedp.ExecPath(bin),
 			chromedp.WindowSize(browserViewportW, browserViewportH),
-			chromedp.WSURLReadTimeout(15*time.Second),
+			// Chromium talks over a pipe (no debugging port is opened).
+			chromedp.StartTimeout(15*time.Second),
 			chromedp.Flag("force-webrtc-ip-handling-policy", "disable_non_proxied_udp"),
 			chromedp.Flag("webrtc-ip-handling-policy", "disable_non_proxied_udp"),
 			chromedp.Flag("disable-features", "WebRtcHideLocalIpsWithMdns,Translate,MediaRouter"),
@@ -198,10 +201,16 @@ func startBrowser(ctx context.Context, p map[string]string, proxy string, stats 
 		}
 		alloc, cancelAlloc = chromedp.NewExecAllocator(ctx, opts...)
 	}
-	bctx, cancelBrowser := chromedp.NewContext(alloc)
+	// The listener is on the tab from its first message.
+	bctx, cancelBrowser := chromedp.NewContext(alloc, chromedp.WithListener(stats.listen))
 	closeAll := func() { cancelBrowser(); cancelAlloc() }
-	chromedp.ListenTarget(bctx, stats.listen)
-	if err := chromedp.Run(bctx, network.Enable(), runtime.Enable()); err != nil {
+	if err := chromedp.Do(bctx, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+		if _, err := cdp.Call(ctx, t, network.Enable, network.EnableParams{}); err != nil {
+			return err
+		}
+		_, err := cdp.Call(ctx, t, runtime.Enable, cdp.Empty{})
+		return err
+	})); err != nil {
 		closeAll()
 		return bctx, func() {}, err
 	}
@@ -255,29 +264,26 @@ func (r *Runner) checkBrowser(ctx context.Context, c proto.Check) (out outcome) 
 		return outcome{detail: "the browser didn't start: " + cleanErr(err)}
 	}
 	if ua := p["user_agent"]; ua != "" {
-		_ = chromedp.Run(bctx, emulation.SetUserAgentOverride(ua))
+		_, _ = chromedp.Call(bctx, emulation.SetUserAgentOverride, emulation.SetUserAgentOverrideParams{UserAgent: ua})
 	}
 	if h := p["headers"]; h != "" {
 		var hs map[string]any
 		if json.Unmarshal([]byte(h), &hs) != nil {
 			return outcome{detail: "headers must be a JSON object of strings"}
 		}
-		_ = chromedp.Run(bctx, network.SetExtraHTTPHeaders(network.Headers(hs)))
+		_, _ = chromedp.Call(bctx, network.SetExtraHTTPHeaders, network.SetExtraHTTPHeadersParams{Headers: network.Headers(hs)})
 	}
 
 	runCtx, cancelRun := context.WithTimeout(bctx, timeout)
 	defer cancelRun()
 	shot := func(detail string) outcome {
 		o := outcome{detail: detail}
-		var buf []byte
 		sctx, cancel := context.WithTimeout(bctx, 8*time.Second)
 		defer cancel()
-		if chromedp.Run(sctx, chromedp.ActionFunc(func(ctx context.Context) error {
-			b, err := page.CaptureScreenshot().WithFormat(page.CaptureScreenshotFormatJpeg).WithQuality(55).Do(ctx)
-			buf = b
-			return err
-		})) == nil && len(buf) <= maxScreenshot {
-			o.screenshot = buf
+		res, err := chromedp.Call(sctx, page.CaptureScreenshot, page.CaptureScreenshotParams{
+			Format: page.CaptureScreenshotFormatJpeg, Quality: new(int64(55))})
+		if err == nil && len(res.Data) <= maxScreenshot {
+			o.screenshot = res.Data
 		}
 		return o
 	}
@@ -301,13 +307,13 @@ func (r *Runner) checkBrowser(ctx context.Context, c proto.Check) (out outcome) 
 			return o
 		}
 	}
-	var nav struct {
+	type navTiming struct {
 		DOM      float64 `json:"dom"`
 		Load     float64 `json:"load"`
 		Transfer float64 `json:"transfer"`
 	}
-	_ = chromedp.Run(runCtx, chromedp.Evaluate(`(() => { const n = performance.getEntriesByType("navigation")[0] || {};
-		return {dom: n.domContentLoadedEventEnd || 0, load: n.loadEventEnd || 0, transfer: n.transferSize || 0}; })()`, &nav))
+	nav, _ := chromedp.Run(runCtx, chromedp.Evaluate[navTiming](`(() => { const n = performance.getEntriesByType("navigation")[0] || {};
+		return {dom: n.domContentLoadedEventEnd || 0, load: n.loadEventEnd || 0, transfer: n.transferSize || 0}; })()`))
 	if nav.DOM > 0 {
 		extra["sentinel_check_browser_dom_seconds"] = nav.DOM / 1000
 	}
@@ -324,8 +330,7 @@ func (r *Runner) checkBrowser(ctx context.Context, c proto.Check) (out outcome) 
 		}
 	}
 	if kw := p["keyword"]; kw != "" {
-		var text string
-		_ = chromedp.Run(runCtx, chromedp.Evaluate(`document.body ? document.body.innerText : ""`, &text))
+		text, _ := chromedp.Run(runCtx, chromedp.Evaluate[string](`document.body ? document.body.innerText : ""`))
 		if found := strings.Contains(text, kw); found == (p["keyword_absent"] == "true") {
 			msg := fmt.Sprintf("%q isn't on the page", kw)
 			if found {
@@ -389,19 +394,20 @@ func runStep(ctx context.Context, s browserStep, p map[string]string) error {
 	case "goto":
 		_, err = chromedp.RunResponse(ctx, chromedp.Navigate(s.URL))
 	case "click":
-		err = chromedp.Run(ctx, chromedp.WaitVisible(s.Selector, chromedp.ByQuery), chromedp.Click(s.Selector, chromedp.ByQuery))
+		sel := chromedp.CSS(s.Selector)
+		err = chromedp.Do(ctx, chromedp.WaitVisible(sel), chromedp.Click(sel))
 	case "type":
-		err = chromedp.Run(ctx, chromedp.WaitVisible(s.Selector, chromedp.ByQuery),
-			chromedp.SendKeys(s.Selector, typedText(s, p), chromedp.ByQuery))
+		sel := chromedp.CSS(s.Selector)
+		err = chromedp.Do(ctx, chromedp.WaitVisible(sel), chromedp.SendKeys(sel, typedText(s, p)))
 	case "wait":
-		err = chromedp.Run(ctx, chromedp.WaitVisible(s.Selector, chromedp.ByQuery))
+		err = chromedp.Do(ctx, chromedp.WaitVisible(chromedp.CSS(s.Selector)))
 	case "expect_text", "expect_no_text":
 		// Pages render late: wait up to 5 s for the text to show (or go).
 		want := s.Action == "expect_text"
 		deadline := time.Now().Add(5 * time.Second)
 		for {
-			var text string
-			if err := chromedp.Run(ctx, chromedp.Evaluate(`document.body ? document.body.innerText : ""`, &text)); err != nil {
+			text, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.body ? document.body.innerText : ""`))
+			if err != nil {
 				return errors.New(browserErr(err))
 			}
 			if strings.Contains(text, s.Text) == want {
