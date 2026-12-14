@@ -201,7 +201,7 @@ Each phase ends with something that runs. **Done means:** a stranger can open a 
 ### Verified end to end (dev stack, real containers)
 
 - `deploy/stack.yml` resolves with every variable of `production.env.example` set; Caddy validates the production Caddyfile; actionlint and shellcheck are clean.
-- Migrations run up, down to base and up again; the API suite passes (229 tests); the typed web client matches the API.
+- Migrations run up, down to base and up again; the API suite passes (347 tests on 2026-12-14); the typed web client matches the API.
 - A browser journey (Playwright, scratch script, not in the repo) through the production web image behind Caddy's production routing: landing and legal pages, sign-up and the emailed link, onboarding, a real agent arriving, every screen, rule edit, preview and test, contacts and quiet hours, on-call, status pages (public, rendered on the server, no hostnames), dashboards, PDF report, API tokens, data export, invitations, roles, an outage with the alert and recovery emails, acknowledge, assign, notes, snooze, deliveries, two-factor, password reset signing other browsers out, superadmin impersonation, account deletion, mobile width and dark mode.
 - `install.sh` and `--uninstall` on Ubuntu 24.04 with systemd as PID 1: user, units, timers, autoconfig, registration, spool drained once ingest was reachable, then nothing left behind.
 - The `installers` workflow passes on Linux, Windows (`install.ps1` and `-Uninstall`), FreeBSD, OpenBSD and NetBSD: install, the service runs, a metrics push arrives, uninstall leaves nothing.
@@ -254,6 +254,11 @@ Each phase ends with something that runs. **Done means:** a stranger can open a 
 - **BSD `su` takes different options than Linux's;** run commands as another user with `SysProcAttr.Credential` instead. Packages there live under `/usr/local/etc` (FreeBSD) and `/usr/pkg/etc` (NetBSD).
 - **An installer step that only runs on update isn't run at install:** Windows servers shipped no Event Log until their first update, because `install.ps1` never ran autoconfig. Real VMs found it; the CI stub couldn't.
 - **Playwright's default Chrome flags break Web Push** (`--disable-background-networking`, `--disable-component-update`, `--disable-field-trial-config`, `--use-mock-keychain`, `--password-store=basic`): pass them in `ignoreDefaultArgs` or `pushManager.subscribe` hangs.
+- **Check a role in a dependency, not in the handler body:** FastAPI validates the body first, so a handler-level check answers someone without the role with a 422 listing the fields (the access matrix in `e2e/` counts that as a bug). `routes/ipdr.py` `Searcher`/`Approver` show the pattern.
+- **Signing up again with an unconfirmed address must not keep the first password:** the first sign-up may be a squatter. Each verification link carries its own password hash (migration 0046).
+- **Every Swarm config needs a content-named `name:`** (`${X:-v1}`, the hash exported by autoupdate and DEPLOYMENT.md): an unnamed one can't change, and editing its file makes every `docker stack deploy` fail.
+- **Swarm's virtual IP keeps routing to a replica that's stopping for a moment:** without `lb_try_duration` Caddy answers those requests 502 during every rolling update.
+- **Autoconfig must only undo what it made:** it records status pages and database logins in `.autoconfig-made`, and never takes over a login that existed before (a MySQL `sentinel` user once had its password reset).
 - **Cloudflare answers Python's urllib with 403** in front of the hosted instance; use curl, a browser or an API token from a normal client.
 
 ## Lessons from the production fleet
