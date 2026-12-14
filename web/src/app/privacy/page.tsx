@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Privacy" };
 export default async function Privacy() {
   const site = await instance();
   return (
-    <Prose title="Privacy policy" updated="13 December 2026">
+    <Prose title="Privacy policy" updated="14 December 2026">
       <p>
         This policy explains what Sentinel at {site.appHost}, run by {site.operator}{" "}
         (&quot;we&quot;), collects, why, how long it&apos;s kept and what you can do about it.
@@ -26,7 +26,9 @@ export default async function Privacy() {
         <li>
           <b>Your account:</b> email address, name if you give one, a password hash (argon2id; we
           never see or store the password), two-factor secret (encrypted), and the browsers
-          you&apos;re signed in from (IP address and browser name).
+          you&apos;re signed in from (IP address and browser name). If you sign in with Google or
+          GitHub, also the account ID and verified email address that service gives us (nothing else
+          from your account there).
         </li>
         <li>
           <b>Your organisation:</b> its name, members and their roles, alert rules, contacts (email
@@ -38,6 +40,15 @@ export default async function Privacy() {
           installed packages, IP addresses, hostnames, log lines from the files you allow, and
           traces your apps send to it. The agent only reads what its configuration on your server
           allows.
+        </li>
+        <li>
+          <b>Network data, if you set it up:</b> readings from your network devices (SNMP), and, for
+          organisations that turn on IPDR, the firewall sessions, flow records, syslog and MAC
+          tables your devices send, with an audit log of who searched or exported them.
+        </li>
+        <li>
+          <b>Status page subscribers:</b> the email address of anyone who subscribes to a status
+          page&apos;s updates, and when they confirmed it.
         </li>
         <li>
           <b>Request logs:</b> IP address, time and path of requests to the service, kept to keep it
@@ -59,7 +70,18 @@ export default async function Privacy() {
       <ul>
         <li>Our hosting provider, where the service and its databases run.</li>
         <li>Our email provider, which delivers account and alert emails.</li>
-        <li>Cloudflare Turnstile, which checks sign-up and password-reset forms for bots.</li>
+        <li>
+          Cloudflare Turnstile, if this installation uses it, which checks sign-up and
+          password-reset forms for bots.
+        </li>
+        <li>
+          Google or GitHub, only if you choose to sign in with them; they tell us who you are and
+          learn that you signed in to this service.
+        </li>
+        <li>
+          Anthropic, only if this installation turns on AI incident summaries: the incident&apos;s
+          details (alert, server name and readings) are sent to write the summary.
+        </li>
         <li>
           The services you connect yourself (Slack, Microsoft Teams, Discord, Telegram, PagerDuty,
           webhooks, Web Push), which receive the alerts you route to them.
@@ -68,6 +90,8 @@ export default async function Privacy() {
       <h2>How long we keep it</h2>
       <ul>
         <li>Raw metrics: 90 days. Hourly summaries: 2 years. Logs: 14 days. Traces: 7 days.</li>
+        <li>IPDR records: the retention the organisation sets, then deleted automatically.</li>
+        <li>Status page subscribers: until they unsubscribe or the page is deleted.</li>
         <li>
           Incidents, rules, audit log and account data: as long as your organisation or account
           exists.
@@ -87,7 +111,16 @@ export default async function Privacy() {
         </li>
         <li>
           <b>Correction:</b> change your name and password in Your account. For anything else, or to
-          object to processing, email us.
+          object to processing, contact us
+          {site.contactEmail ? (
+            <>
+              {" "}
+              at <a href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a>
+            </>
+          ) : (
+            <> (the operator named above)</>
+          )}
+          .
         </li>
       </ul>
       <h2>Security</h2>

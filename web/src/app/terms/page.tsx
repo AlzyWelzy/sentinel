@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Terms" };
 export default async function Terms() {
   const site = await instance();
   return (
-    <Prose title="Terms of service" updated="13 December 2026">
+    <Prose title="Terms of service" updated="14 December 2026">
       <p>
         These terms apply to your use of Sentinel at {site.appHost}, run by {site.operator}{" "}
         (&quot;we&quot;). By creating an account you agree to them.
@@ -29,8 +29,8 @@ export default async function Terms() {
       <h2>Your account</h2>
       <ul>
         <li>
-          Give a real email address you control, keep your password private, and turn on two-factor
-          sign-in.
+          Give a real email address you control, keep your password (or the Google or GitHub account
+          you sign in with) private, and turn on two-factor sign-in.
         </li>
         <li>
           You&apos;re responsible for what happens in your account and the organisations you own.
@@ -40,6 +40,10 @@ export default async function Terms() {
       <h2>Acceptable use</h2>
       <ul>
         <li>Only monitor servers and websites you own or are allowed to monitor.</li>
+        <li>
+          Only collect network records (IPDR) you&apos;re entitled to keep, and handle searches and
+          exports of them as the law that applies to you requires.
+        </li>
         <li>
           Don&apos;t use uptime checks or webhooks to attack, scan or overload anyone, and
           don&apos;t try to reach other organisations&apos; data or get around rate limits.

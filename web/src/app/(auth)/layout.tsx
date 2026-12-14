@@ -20,6 +20,10 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <Link href="/help" className="hover:text-ink">
           Guide
         </Link>
+        {/* AGPL: people using this copy can get its source (SOURCE_URL) */}
+        <a href="/source" className="hover:text-ink">
+          Source code
+        </a>
         <Link href="/privacy" className="hover:text-ink">
           Privacy
         </Link>

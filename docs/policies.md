@@ -82,11 +82,12 @@ configuration, metrics or evidence lost.
 
 | Service | What for | What it sees |
 |---|---|---|
-| Google Cloud (asia-south1, plus probes in europe-west1, us-central1, asia-southeast1) | Servers, disks, backups | Everything stored |
+| Google Cloud (asia-south1, two zones, plus probes in europe-west1, us-central1, asia-southeast1, asia-northeast1 and australia-southeast1) | Servers, disks, backups | Everything stored |
 | Cloudflare | DNS, TLS and the tunnel in front of the app | All web traffic, in transit |
 | Resend | Account and alert email | Recipients and message contents |
 | Anthropic | AI incident summaries, only where an organisation asks for one | The incident, its timeline and titles of similar incidents |
 | GitHub | Source, CI and container images | Source code only |
+| Google and GitHub sign-in | Only for people who choose to sign in with them, where the installation turns it on | That the person signed in; we receive their account ID and verified email |
 
 A new subprocessor is added to this list before it receives data.
 
