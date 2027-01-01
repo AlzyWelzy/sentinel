@@ -169,7 +169,7 @@ jobs:
     env:
       TRIAL_DIR: /tmp/sentinel-trial
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Start the trial
         run: sh deploy/quickstart/quickstart.sh --dir "$TRIAL_DIR" --admin-email admin@example.com
       - name: The app, the API, downloads, ingest and Mailpit answer
